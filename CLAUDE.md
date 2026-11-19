@@ -34,7 +34,7 @@ Never commit `.env`, `*.db`, or anything from `../cv-cue-mcp-secrets/`.
 
 - Editable installs don't work in this folder (macOS marks `.pth` files hidden under Desktop);
   use a regular `pip install ".[http,dev]"`.
-- Writes are off server-wide on Fly (`CVCUE_ENABLE_WRITES="false"` in `fly.toml`).
+- Writes are allowed server-wide on Fly (`CVCUE_ENABLE_WRITES="true"` in `fly.toml`); each connection still opts in on the dashboard.
 - `CVCUE_MASTER_KEY` encrypts stored keys; Fly can't show it again. Don't rotate it casually.
 - The GitHub secret `FLY_API_TOKEN` is an app-scoped deploy token (`fly tokens list --app cv-cue-mcp`),
   expiring 2027-11-05.
