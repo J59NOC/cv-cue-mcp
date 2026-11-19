@@ -14,6 +14,7 @@ from ._shared import (
     now_ms,
     ok,
     page_params,
+    require_mac,
     rows_of,
     safe,
     total_of,
@@ -104,7 +105,7 @@ def register(mcp: FastMCP, get_client: Any) -> None:
         a client MAC. Sections that fail (e.g. permissions) are reported inline.
         """
         client = get_client()
-        mac = norm_mac(mac_address)
+        mac = require_mac(mac_address)
         frm, to = hours_ago_ms(hours), now_ms()
 
         async def section(coro):

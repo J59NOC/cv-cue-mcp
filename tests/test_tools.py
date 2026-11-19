@@ -173,3 +173,63 @@ def test_find_created_nested_under_non_root_parent():
     assert find_created(echo, 3, "F1", "floorlocation")["id"] == lid(9)
     assert find_created(echo, 0, "F1", "floorlocation")["id"] == lid(4)
     assert find_created(echo, 3, "F2", "floorlocation") is None
+
+
+def test_mac_helpers():
+    assert _shared.is_mac("aa-bb-cc-dd-ee-ff") and _shared.is_mac("AABB.CCDD.EEFF")
+    assert not _shared.is_mac("Building1AP2")         # 12 alphanumerics, not hex
+    assert _shared.require_mac("aabbccddeeff") == "AA:BB:CC:DD:EE:FF"
+    with pytest.raises(ValueError):
+        _shared.require_mac("../../session")
+
+
+def test_rows_of_radios_key():
+    assert _shared.rows_of({"totalCount": 1, "managedWifiRadios": [{"radioId": 1}]}) == [{"radioId": 1}]
+
+
+async def test_path_tools_reject_non_mac(mock_client):
+    mcp = create_server(ServerConfig(
+        credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"), enable_writes=True))
+    d = await call(mcp, "cvcue_client_association_history", {"mac_address": "x/../../session"})
+    assert not d["ok"] and "not a MAC" in d["message"]
+    d = await call(mcp, "cvcue_reboot_aps", {"mac_addresses": [], "confirm": True})
+    assert not d["ok"] and "at least one" in d["message"]
+
+
+async def test_execute_validates_method_and_path(mock_client):
+    mcp = create_server(ServerConfig(credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V")))
+    d = await call(mcp, "cvcue_api_execute", {"method": "TRACE", "path": "/system/version"})
+    assert not d["ok"] and "Unsupported" in d["message"]
+    d = await call(mcp, "cvcue_api_execute", {"method": "GET", "path": "/locations/../session"})
+    assert not d["ok"] and "Invalid API path" in d["message"]
+    d = await call(mcp, "cvcue_api_execute", {"method": "get", "path": "/clients/{macaddress}/snapshots",
+                                              "path_params": {"macaddress": "AA:BB/../x"}})
+    assert d["ok"] and d["message"] == "GET /clients/AA:BB%2F..%2Fx/snapshots → OK"
+
+
+async def test_offline_ap_location_flattened(mock_client):
+    d = await call(create_server(ServerConfig(
+        credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"))), "cvcue_ap_health_summary")
+    assert all(not isinstance(a.get("locationId"), dict) for a in d["data"]["offline_aps"])
+
+
+async def test_client_health_excludes_overheard_devices(monkeypatch):
+    def h(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/session"):
+            return httpx.Response(201, json={})
+        mine = {"macAddress": "AA:00:00:00:00:01", "group": "AUTHORIZED",
+                "radio": {"assocManagedDeviceBoxId": 7, "ssid": "Corp", "signalStrength": -55}}
+        neighbour = {"macAddress": "AA:00:00:00:00:02", "group": "EXTERNAL",
+                     "radio": {"assocManagedDeviceBoxId": 0, "ssid": "", "signalStrength": -5000},
+                     "bestSignalStrength": -91}
+        return httpx.Response(200, json={"totalCount": 2, "clientList": [mine, neighbour]})
+
+    orig = CvcueClient.__init__
+    monkeypatch.setattr(CvcueClient, "__init__",
+                        lambda self, creds, transport=None: orig(self, creds, transport=httpx.MockTransport(h)))
+    d = await call(create_server(ServerConfig(
+        credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"))), "cvcue_client_health_summary")
+    data = d["data"]
+    assert data["connected_clients"] == 1 and data["detected_not_connected"] == 1
+    assert data["detected_by_group"] == {"EXTERNAL": 1}
+    assert data["by_ssid"] == {"Corp": 1} and data["by_signal"] == {"excellent (>= -60 dBm)": 1}

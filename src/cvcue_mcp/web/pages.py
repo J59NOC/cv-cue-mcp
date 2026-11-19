@@ -264,7 +264,7 @@ def dashboard(user: User, conns: Iterable[Connection], grants: list[dict], csrf:
 
 
 def consent(user: User, client_name: str, redirect_host: str, rid: str, csrf: str, default: Connection | None,
-            n_conns: int) -> str:
+            n_conns: int, writes_allowed: bool = False) -> str:
     if default is None:
         inner = (f'<p>You need a CV-CUE connection before {esc(client_name)} can use this server.</p>'
                  f'<a class="btn primary block" href="/dashboard?return={esc(rid)}">Add a connection</a>')
@@ -272,7 +272,7 @@ def consent(user: User, client_name: str, redirect_host: str, rid: str, csrf: st
         inner = f"""<p class=sub>Signed in as {esc(user.email)}</p>
 <p><b>{esc(client_name)}</b> wants to use {PRODUCT} on your behalf.</p>
 <ul><li>It will use your default connection <b>{esc(default.name)}</b>{f" (one of {n_conns})" if n_conns > 1 else ""}.</li>
-<li>It can do anything that connection's API key can do{(", including writes" + (", each shown to you for approval first" if default.write_guard else "")) if default.allow_writes else ", read-only"}.</li>
+<li>It can do anything that connection's API key can do{(", including writes" + (", each shown to you for approval first" if default.write_guard else "")) if default.allow_writes and writes_allowed else ", read-only"}.</li>
 <li>It never sees your key. You can disconnect it at any time from the dashboard.</li></ul>
 <p class=sub>You'll return to <code>{esc(redirect_host)}</code>.</p>
 <form method=post action="/consent"><input type=hidden name=csrf value="{esc(csrf)}"><input type=hidden name=request value="{esc(rid)}">

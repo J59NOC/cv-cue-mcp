@@ -118,3 +118,27 @@ async def test_post_not_retried_on_5xx_but_get_is(monkeypatch):
         with pytest.raises(CvcueAPIError):
             await c.get("/a")
     assert hits == {"POST": 1, "GET": 3}
+
+
+async def test_concurrent_401s_trigger_one_relogin():
+    """Parallel requests that all hit an expired session share a single re-login."""
+    import asyncio
+
+    state = {"logins": 0, "valid": None}
+
+    async def srv(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0)            # let the other requests interleave
+        if request.url.path == "/wifi/api/session" and request.method == "POST":
+            state["logins"] += 1
+            state["valid"] = f"s{state['logins']}"
+            return httpx.Response(201, json={}, headers={"Set-Cookie": f"JSESSIONID={state['valid']}; Path=/"})
+        if f"JSESSIONID={state['valid']}" not in request.headers.get("cookie", ""):
+            return httpx.Response(401)
+        return httpx.Response(200, json={"ok": True})
+
+    async with CvcueClient(creds(), transport=httpx.MockTransport(srv)) as c:
+        await c.get("/warmup")
+        state["valid"] = "expired"        # the server drops the session
+        results = await asyncio.gather(*(c.get(f"/r{i}") for i in range(5)))
+    assert all(r == {"ok": True} for r in results)
+    assert state["logins"] == 2

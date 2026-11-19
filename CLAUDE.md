@@ -4,7 +4,7 @@ MCP server for Arista CV-CUE. It runs in two places from this one codebase:
 
 - **Local**: Claude Desktop on this Mac runs `.venv312/bin/cv-cue-mcp` (stdio), using the key in `.env`.
 - **Fly.io**: `https://cv-cue-mcp.fly.dev` (hosted sign-in app + `/mcp`). claude.ai's custom connector
-  and the Claude Code `arista-cv-cue` entry use it.
+  (also used from Claude Code and Codex) uses it.
 
 ## How changes ship (automatic once committed)
 

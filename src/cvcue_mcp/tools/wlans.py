@@ -6,7 +6,7 @@ from typing import Annotated, Any
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
-from ._shared import CONFIRM_TOKEN_HELP, err, guard_write, ok, safe, writes_disabled
+from ._shared import CONFIRM_TOKEN_HELP, err, guard_write, ok, rows_of, safe, writes_disabled
 from .locations import loc_id
 
 # WirelessProfile.apSecurityMode values (from the CV-CUE spec)
@@ -82,7 +82,8 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         data = await get_client().get(
             "/manageddevices/aps/wlans", params={"locationid": location_id, "active": active_only or None}
         )
-        return ok({"count": len(data or []), "wlans": data})
+        rows = data if isinstance(data, list) else rows_of(data)
+        return ok({"count": len(rows), "wlans": rows})
 
     @mcp.tool()
     @safe

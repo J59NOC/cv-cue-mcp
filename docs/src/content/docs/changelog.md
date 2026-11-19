@@ -5,6 +5,26 @@ description: Changes to CV-CUE MCP.
 
 ## November 2026
 
+### QA fixes, round 2
+
+- `cvcue_list_radios` returns the radios again (CV-CUE pages them under `managedWifiRadios`, which
+  wasn't recognised, so the list came back empty with a non-zero total).
+- `cvcue_client_health_summary` now counts only clients connected to your managed APs. Devices the
+  WIPS sensors merely overhear (usually neighbours') are reported separately as
+  `detected_not_connected` with a `detected_by_group` breakdown, and CV-CUE's `-5000` "no reading"
+  signal value no longer lands in the "poor" bucket.
+- `cvcue_list_clients` shows each client's WIPS `group` and takes a `group` filter
+  (for example `AUTHORIZED`).
+- `cvcue_ap_health_summary` flattens `locationId` for offline APs, like everywhere else.
+- `cvcue_get_ap` no longer mistakes a 12-character AP name for a MAC address. Tools that put a MAC
+  in the URL path (association history, troubleshoot, disconnect, reboot) reject anything that
+  isn't a MAC, and `cvcue_reboot_aps` refuses an empty list.
+- `cvcue_api_execute` rejects unknown HTTP methods and paths with `.`/`..` segments, and
+  URL-encodes `path_params` values so they can't add path segments or a query string.
+- When several parallel calls hit an expired CV-CUE session, the client now logs in again once
+  instead of once per call (the extra logins could knock out each other's sessions).
+- The consent page only says a connection can write when the server allows writes.
+
 ### QA fixes
 
 - `cvcue_create_location` now returns the new id for locations created below a non-root parent

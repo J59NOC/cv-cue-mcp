@@ -55,6 +55,7 @@ class CvcueClient:
         self._http: httpx.AsyncClient | None = None
         self._lock = asyncio.Lock()
         self._logged_in = False
+        self._session_gen = 0          # bumps on every successful login
         self.session_info: Any = None
         self.auth_failed = False      # set when CV-CUE/Launchpad rejects the credentials
 
@@ -126,11 +127,17 @@ class CvcueClient:
     def _cid_params(self) -> dict[str, str]:
         return {"CID": self._creds.cid} if self._creds.cid else {}
 
-    async def login(self, force: bool = False) -> None:
-        """Create a CV-CUE session (POST /session). Cookie is stored in the jar."""
+    async def login(self, force: bool = False, stale_gen: int | None = None) -> None:
+        """
+        Create a CV-CUE session (POST /session). Cookie is stored in the jar.
+        With stale_gen, a forced re-login is skipped if another request already
+        replaced that session, so concurrent 401s cause one login, not several.
+        """
         assert self._http is not None, "Client not started — use `async with CvcueClient(...)`"
         async with self._lock:
             if self._logged_in and not force:
+                return
+            if force and stale_gen is not None and self._logged_in and self._session_gen != stale_gen:
                 return
             self._http.cookies.clear()
             try:
@@ -172,6 +179,7 @@ class CvcueClient:
         except ValueError:
             self.session_info = None
         self._logged_in = True
+        self._session_gen += 1
         log.info("CV-CUE session established → %s", self._creds.base_url)
 
     # ------------------------------------------------------------------
@@ -199,6 +207,7 @@ class CvcueClient:
         idempotent = method.upper() != "POST"
 
         for attempt in range(_MAX_RETRIES):
+            gen = self._session_gen
             try:
                 resp = await self._http.request(
                     method, self._url(path), params=query, json=json, headers=headers
@@ -214,7 +223,7 @@ class CvcueClient:
             if resp.status_code == 401 and not relogged:
                 log.info("Session expired — re-authenticating")
                 relogged = True
-                await self.login(force=True)
+                await self.login(force=True, stale_gen=gen)
                 continue
 
             if resp.status_code == 429 or resp.status_code >= 500:

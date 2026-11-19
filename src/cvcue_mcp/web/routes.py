@@ -292,7 +292,8 @@ def build_routes(state: AppState) -> list[Route]:
         conns = await db(store.list_connections, user.id)
         default = next((c for c in conns if c.is_default), conns[0] if conns else None)
         return html(pages.consent(user, client.get("client_name") or "An MCP client",
-                                  urlsplit(params["redirect_uri"]).netloc, rid, _csrf(request), default, len(conns)))
+                                  urlsplit(params["redirect_uri"]).netloc, rid, _csrf(request), default, len(conns),
+                                  cfg.allow_writes))
 
     async def consent_post(request: Request) -> Response:
         user = await current_user(request)

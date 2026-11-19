@@ -17,6 +17,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
@@ -255,25 +256,32 @@ def register(mcp: FastMCP, get_client: Any, spec_path: str, enable_writes: Calla
         show it to the user and, after an explicit yes, repeat the identical call with
         confirm_token.
         """
-        if method.upper() != "GET" and not enable_writes():
+        method = method.strip().upper()
+        if method.lower() not in METHODS:
+            return err(f"Unsupported HTTP method '{method}'. Use one of: {', '.join(m.upper() for m in METHODS)}.")
+        if method != "GET" and not enable_writes():
             return writes_disabled()
         if body is not None and _shared.REDACTED in json.dumps(body, default=str):
             return err(
                 f"Request body contains the {_shared.REDACTED} placeholder. Remove those fields or "
                 "supply real values — sending the placeholder would overwrite the real secret."
             )
-        resolved = path
+        resolved = path.strip()
         for key, val in (path_params or {}).items():
-            resolved = resolved.replace(f"{{{key}}}", str(val))
+            # encode so a value can't add path segments or a query string (':' kept for MACs)
+            resolved = resolved.replace(f"{{{key}}}", quote(str(val), safe=":"))
         if "{" in resolved:
             return err(f"Unresolved path placeholders in {resolved} — supply path_params.")
-        if method.upper() != "GET":
-            preview = {"method": method.upper(), "path": resolved, "query": query_params or {}, "body": body,
+        if not resolved.startswith("/") or "//" in resolved or any(
+                seg in (".", "..") for seg in resolved.split("?")[0].split("/")):
+            return err(f"Invalid API path '{resolved}': use a path from cvcue_api_search, e.g. '/manageddevices/aps'.")
+        if method != "GET":
+            preview = {"method": method, "path": resolved, "query": query_params or {}, "body": body,
                        "version": version}
             if g := guard_write("api_execute", preview, confirm_token):
                 return g
         result = await get_client().request(
-            method.upper(), resolved, params=query_params, json=body, version=version
+            method, resolved, params=query_params, json=body, version=version
         )
         size = len(json.dumps(result, default=str))
         if size > MAX_RESPONSE_CHARS:
@@ -281,13 +289,13 @@ def register(mcp: FastMCP, get_client: Any, spec_path: str, enable_writes: Calla
                 "ok": False,
                 "data": {"response_chars": size, "limit": MAX_RESPONSE_CHARS, "shape": _shape(result)},
                 "message": (
-                    f"{method.upper()} {resolved} succeeded but returned {size:,} characters (limit "
+                    f"{method} {resolved} succeeded but returned {size:,} characters (limit "
                     f"{MAX_RESPONSE_CHARS:,}). Narrow it with fields=[...], pagesize/startindex, "
                     "locationid, or modelspecific=false (device templates)."
                 ),
                 "status": 413,
             }
-        return ok(result, f"{method.upper()} {resolved} → OK")
+        return ok(result, f"{method} {resolved} → OK")
 
 
 MAX_RESPONSE_CHARS = int(os.environ.get("CVCUE_MAX_RESPONSE_CHARS", "100000"))

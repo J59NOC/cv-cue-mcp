@@ -12,10 +12,12 @@ from ._shared import (
     err,
     fetch_all,
     guard_write,
+    is_mac,
     norm_mac,
     ok,
     page_params,
     pick,
+    require_mac,
     rows_of,
     safe,
     total_of,
@@ -27,7 +29,7 @@ CLIENT_FIELDS = (
     "macAddress", "name", "userName", "ipAddress", "ipv6Addresses", "vendorName", "osType",
     "active", "vlanId", "role", "bandCapability", "bestSignalStrength", "snr", "averageDataRate",
     "poorPerformanceReasons", "captivePortalAuthStatus", "securityType", "locationId",
-    "latestAssociatedApLocationId", "banned", "misbehaving", "sticky", "mloMode",
+    "latestAssociatedApLocationId", "banned", "misbehaving", "sticky", "mloMode", "group",
 )
 RADIO_FIELDS = (
     "ssid", "associatedAPName", "associatedApMac", "signalStrength", "protocol", "channel",
@@ -47,9 +49,16 @@ def shape_client(c: dict) -> dict:
     return out
 
 
+def _valid_rssi(v: Any) -> bool:
+    # CV-CUE uses 0 and -5000 as "no reading" placeholders
+    return isinstance(v, (int, float)) and -120 <= v < 0
+
+
 def _signal_bucket(c: dict) -> str | None:
-    rssi = (c.get("radio") or {}).get("signalStrength") or c.get("bestSignalStrength")
-    if not isinstance(rssi, (int, float)) or rssi == 0:
+    rssi = (c.get("radio") or {}).get("signalStrength")
+    if not _valid_rssi(rssi):
+        rssi = c.get("bestSignalStrength")
+    if not _valid_rssi(rssi):
         return None
     if rssi >= -60:
         return "excellent (>= -60 dBm)"
@@ -71,17 +80,23 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         associated_ap: Annotated[list[str] | None, Field(description="Associated AP name(s)")] = None,
         username: Annotated[list[str] | None, Field(description="802.1X / portal username(s)")] = None,
         os_type: Annotated[list[str] | None, Field(description="OS type(s), e.g. ['iOS', 'Windows']")] = None,
+        group: Annotated[str | None, Field(description="WIPS classification: AUTHORIZED, EXTERNAL (neighbours' devices the sensors overhear), UNCATEGORIZED, ROGUE, GUEST")] = None,
         start: Annotated[int, Field(description="0-based record offset")] = 0,
         page_size: Annotated[int, Field(description="Records per page (max 500)")] = 50,
     ) -> dict:
         """
         List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data
-        rates, IP, username and OS. Defaults to currently connected clients.
+        rates, IP, username and OS. Defaults to currently active clients.
+
+        CV-CUE's client list includes devices its WIPS sensors only overhear
+        (group EXTERNAL, usually neighbours). Each row has `group`; pass
+        group='AUTHORIZED' or use cvcue_client_health_summary for your own clients.
         """
         params = {
             **page_params(start, min(page_size, 500)),
             "locationid": location_id, "activestatus": active, "ssid": ssid,
             "associatedap": associated_ap, "username": username, "ostype": os_type,
+            "group": group.upper() if group else None,
         }
         data = await get_client().get("/clients", params=params)
         rows = [shape_client(c) for c in rows_of(data)]
@@ -98,8 +113,7 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         """
         client = get_client()
         q = query.strip()
-        hexes = "".join(ch for ch in q if ch.isalnum())
-        if len(hexes) == 12 and all(ch in "0123456789abcdefABCDEF" for ch in hexes):
+        if is_mac(q):
             attempts = [("macaddress", norm_mac(q))]
         elif q.count(".") == 3 or ":" in q:
             attempts = [("ipaddress", q)]
@@ -118,12 +132,20 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
     ) -> dict:
         """
-        Rollup of currently connected clients: totals by SSID, AP, protocol/band,
-        OS, vendor and signal-quality bucket, plus clients with poor performance.
+        Rollup of clients connected to your managed APs: totals by SSID, AP,
+        protocol/band, OS, vendor and signal-quality bucket, plus clients with poor
+        performance. Devices the WIPS sensors only overhear are counted separately
+        (`detected_not_connected`, by WIPS group) and left out of the breakdowns.
         """
-        rows, total = await fetch_all(
+        everything, _ = await fetch_all(
             get_client(), "/clients", {"locationid": location_id, "activestatus": True}
         )
+        rows: list[dict] = []
+        others: list[dict] = []
+        for c in everything:
+            on_managed_ap = ((c.get("radio") or {}).get("assocManagedDeviceBoxId") or 0) > 0
+            (rows if on_managed_ap else others).append(c)
+        total = len(rows)
 
         def radio(key: str):
             return lambda c: (c.get("radio") or {}).get(key)
@@ -131,6 +153,8 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         poor = [shape_client(c) for c in rows if c.get("poorPerformanceReasons")]
         return ok({
             "connected_clients": total,
+            "detected_not_connected": len(others),
+            "detected_by_group": counts(others, "group"),
             "by_ssid": counts(rows, radio("ssid")),
             "by_ap": counts(rows, radio("associatedAPName")),
             "by_protocol": counts(rows, radio("protocol")),
@@ -150,7 +174,7 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
         mac_address: Annotated[str, Field(description="Client MAC address")],
     ) -> dict:
         """Recent associations for a client (which APs/SSIDs it joined and when)."""
-        mac = norm_mac(mac_address)
+        mac = require_mac(mac_address)
         data = await get_client().get(f"/clients/{mac}/associationhistory")
         return ok({"mac": mac, "associations": data})
 
@@ -169,7 +193,7 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
             return writes_disabled()
         if not confirm:
             return err("Refusing to disconnect without confirm=true.")
-        mac = norm_mac(mac_address)
+        mac = require_mac(mac_address)
         if g := guard_write("disconnect_client", {"POST": f"/clients/{mac}/disconnectrequest"}, confirm_token):
             return g
         result = await get_client().post(f"/clients/{mac}/disconnectrequest")

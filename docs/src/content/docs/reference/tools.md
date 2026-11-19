@@ -140,7 +140,7 @@ Reboot one or more managed APs (clients will be disconnected). Requires CVCUE_EN
 
 ### `cvcue_list_clients`
 
-List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data rates, IP, username and OS. Defaults to currently connected clients.
+List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data rates, IP, username and OS. Defaults to currently active clients. CV-CUE's client list includes devices its WIPS sensors only overhear (group EXTERNAL, usually neighbours). Each row has `group`; pass group='AUTHORIZED' or use cvcue_client_health_summary for your own clients.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -150,6 +150,7 @@ List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data rates, I
 | `associated_ap` | string[] | `None` | Associated AP name(s) |
 | `username` | string[] | `None` | 802.1X / portal username(s) |
 | `os_type` | string[] | `None` | OS type(s), e.g. ['iOS', 'Windows'] |
+| `group` | string | `None` | WIPS classification: AUTHORIZED, EXTERNAL (neighbours' devices the sensors overhear), UNCATEGORIZED, ROGUE, GUEST |
 | `start` | int | `0` | 0-based record offset |
 | `page_size` | int | `50` | Records per page (max 500) |
 
@@ -163,7 +164,7 @@ Find a client by MAC, IP, username or device name (active or recently seen). Tri
 
 ### `cvcue_client_health_summary`
 
-Rollup of currently connected clients: totals by SSID, AP, protocol/band, OS, vendor and signal-quality bucket, plus clients with poor performance.
+Rollup of clients connected to your managed APs: totals by SSID, AP, protocol/band, OS, vendor and signal-quality bucket, plus clients with poor performance. Devices the WIPS sensors only overhear are counted separately (`detected_not_connected`, by WIPS group) and left out of the breakdowns.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

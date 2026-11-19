@@ -12,10 +12,12 @@ from ._shared import (
     err,
     fetch_all,
     guard_write,
+    is_mac,
     norm_mac,
     ok,
     page_params,
     pick,
+    require_mac,
     rows_of,
     safe,
     total_of,
@@ -81,7 +83,7 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
     ) -> dict:
         """Get full details for one managed AP (radios, wired interfaces, mesh, health) by MAC or name."""
         client = get_client()
-        looks_mac = len("".join(c for c in mac_or_name if c.isalnum())) == 12
+        looks_mac = is_mac(mac_or_name)
         params = {
             **page_params(0, 5), "fetchradios": True, "populatewiredinterfaces": True,
             "populatemeshinfo": True,
@@ -133,7 +135,10 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
             "by_firmware": counts(rows, "softwareVersion"),
             "by_upgrade_status": counts(rows, "upgradeStatus"),
             "by_config_push_status": counts(rows, "configPushStatus"),
-            "offline_aps": [pick(r, ("name", "macaddress", "model", "locationId", "ipAddress")) for r in offline[:50]],
+            "offline_aps": [
+                {**pick(r, ("name", "macaddress", "model", "ipAddress")), "locationId": loc_id(r.get("locationId"))}
+                for r in offline[:50]
+            ],
             "aps_with_problems": problems[:50],
             "busiest_aps": [
                 pick(r, ("name", "macaddress", "assocCount"))
@@ -177,7 +182,9 @@ def register(mcp: FastMCP, get_client: Any, enable_writes: Callable[[], bool]) -
             return writes_disabled()
         if not confirm:
             return err("Refusing to reboot without confirm=true.")
-        macs = [norm_mac(m) for m in mac_addresses]
+        if not mac_addresses:
+            return err("Give at least one AP MAC address to reboot.")
+        macs = [require_mac(m) for m in mac_addresses]
         if g := guard_write("reboot_aps", {"POST": "/manageddevices/aps/reboot", "aps": macs}, confirm_token):
             return g
         result = await get_client().post("/manageddevices/aps/reboot", json=macs)

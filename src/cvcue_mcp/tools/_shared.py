@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 
 # Keys CV-CUE uses for the record list inside paged responses
 _LIST_KEYS = (
-    "managedDevices", "clientList", "eventList", "apList", "switches", "wiredClientList",
-    "clientEvents", "deviceLogs", "radios", "samples",
+    "managedDevices", "managedWifiRadios", "clientList", "eventList", "apList", "switches",
+    "wiredClientList", "clientEvents", "deviceLogs", "bleDeviceList", "networkList", "checkpointList",
+    "afcLogs", "deviceDebugLogSessions", "sessionList", "clientInfos", "groups", "radios", "samples",
     "data", "list", "content", "items", "results",
 )
 
@@ -271,9 +272,25 @@ def counts(rows: list[dict], key: str | Callable[[dict], Any], top: int = 15) ->
     return dict(c.most_common(top))
 
 
+_HEX = set("0123456789ABCDEF")
+
+
+def is_mac(value: str) -> bool:
+    """True for a 12-hex-digit MAC in any common notation (colons, dashes, dots or none)."""
+    stripped = "".join(ch for ch in value.strip() if ch not in ":-. ").upper()
+    return len(stripped) == 12 and set(stripped) <= _HEX
+
+
 def norm_mac(mac: str) -> str:
-    """Normalise a MAC to CV-CUE's upper-case colon form."""
-    hexes = "".join(ch for ch in mac if ch.isalnum()).upper()
-    if len(hexes) != 12:
+    """Normalise a MAC to CV-CUE's upper-case colon form (other input is returned stripped, upper-cased)."""
+    if not is_mac(mac):
         return mac.strip().upper()
+    hexes = "".join(ch for ch in mac.strip() if ch not in ":-. ").upper()
     return ":".join(hexes[i:i + 2] for i in range(0, 12, 2))
+
+
+def require_mac(mac: str) -> str:
+    """norm_mac for values that go into a URL path: anything that isn't a MAC is rejected."""
+    if not is_mac(mac):
+        raise ValueError(f"'{mac}' is not a MAC address (expected 12 hex digits, e.g. AA:BB:CC:DD:EE:FF)")
+    return norm_mac(mac)
