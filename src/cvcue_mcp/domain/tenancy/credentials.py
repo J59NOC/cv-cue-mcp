@@ -66,12 +66,18 @@ def mask_key_id(key_id: str) -> str:
 
 def check_base_url(url: str, suffixes: tuple[str, ...], label: str = "X-CVCUE-Base-URL") -> str:
     """Only https URLs on an allowed host may receive a caller's key (SSRF guard)."""
-    parts = urlsplit(url.strip())
+    try:
+        parts = urlsplit(url.strip())
+        port = parts.port
+    except ValueError as exc:
+        raise CredentialError(400, f"{label} is not a valid URL: {exc}") from exc
     host = (parts.hostname or "").lower()
     if parts.scheme != "https" or not host:
         raise CredentialError(400, f"{label} must be an https:// URL")
-    if parts.username or parts.password or parts.port not in (None, 443):
+    if parts.username or parts.password or port not in (None, 443):
         raise CredentialError(400, f"{label} must not contain credentials or a custom port")
+    if "?" in url or "#" in url:         # API paths are appended to it
+        raise CredentialError(400, f"{label} must not contain a query string or fragment")
     if not any(host == s.lstrip(".") or host.endswith(s if s.startswith(".") else "." + s) for s in suffixes):
         raise CredentialError(
             400, f"{label} host '{host}' is not allowed on this server (allowed: {', '.join(suffixes)})",

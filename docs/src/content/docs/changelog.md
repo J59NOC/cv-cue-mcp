@@ -68,6 +68,10 @@ Also new:
 - A CV-CUE outage during login is no longer treated as a rejected key, so the next call logs in again
   on the same client.
 - The login session's ID (`sessionId` in `GET /session`) is masked. Paging and test session IDs are not.
+- Hosted: each connection needs its own name. With two of the same name, `cvcue_use_connection` always
+  chose the same one; for those saved earlier it now asks you to choose on the dashboard.
+- Hosted: an invalid base URL is explained instead of failing with an internal error, and one with a
+  query string is refused.
 
 ## November 2026
 
