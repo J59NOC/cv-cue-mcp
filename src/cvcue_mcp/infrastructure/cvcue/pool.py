@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ...domain.tenancy.credentials import CvcueCredentials
@@ -28,9 +29,11 @@ class ClientPool:
     a client dropped from the pool stays open until the requests using it are done.
     """
 
-    def __init__(self, max_clients: int = 256, idle_ttl: float = 900.0) -> None:
+    def __init__(self, max_clients: int = 256, idle_ttl: float = 900.0,
+                 new_client: Callable[[CvcueCredentials], CvcueClient] = CvcueClient) -> None:
         self._max = max(1, max_clients)
         self._ttl = idle_ttl
+        self._new_client = new_client
         self._entries: dict[str, _Entry] = {}
         self._leased: dict[CvcueClient, _Entry] = {}
         self._lock = asyncio.Lock()
@@ -55,7 +58,7 @@ class ClientPool:
             if entry is None:
                 while len(self._entries) >= self._max:
                     self._retire(min(self._entries, key=self._eviction_order))
-                client = CvcueClient(creds)
+                client = self._new_client(creds)
                 await client.__aenter__()
                 entry = self._entries[key] = _Entry(client, tag)
             entry.last_used = now

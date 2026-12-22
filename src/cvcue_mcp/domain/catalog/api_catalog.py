@@ -39,7 +39,7 @@ def _content_types(message: dict | None) -> list[str]:
 
 
 def _limitation(op: dict) -> str | None:
-    """Why cvcue_api_execute can't (fully) serve this operation, or None."""
+    """Why the API tools can't (fully) serve this operation, or None."""
     body = _content_types(op.get("requestBody"))
     if body and all(t.startswith("multipart/") for t in body):
         return NEEDS_UPLOAD

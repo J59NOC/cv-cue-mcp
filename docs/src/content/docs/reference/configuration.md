@@ -31,7 +31,7 @@ Set these on your deployment. Secrets go in `fly secrets set`; the rest in `fly.
 | `CVCUE_ENABLE_WRITES` | `false` | Server-wide ceiling. When `false`, every connection is read-only |
 | `CVCUE_ALLOWED_HOST_SUFFIXES` | `.wifi.arista.com` | Hosts a connection or `X-CVCUE-Base-URL` may point at |
 | `CVCUE_REDACT_SECRETS` | `true` | Mask passphrases and secrets in tool output |
-| `CVCUE_MAX_RESPONSE_CHARS` | `100000` | Largest `cvcue_api_execute` response returned |
+| `CVCUE_MAX_RESPONSE_CHARS` | `100000` | Largest `cvcue_api_read` / `cvcue_api_write` response returned |
 | `CVCUE_REGISTER_PER_MINUTE` | `5` | OAuth client registrations allowed per IP per minute |
 | `CVCUE_POOL_MAX` | `256` | Cached CV-CUE sessions |
 | `CVCUE_POOL_IDLE_TTL` | `900` | Seconds before an idle session is logged out |

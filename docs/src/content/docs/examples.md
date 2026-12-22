@@ -47,7 +47,7 @@ Claude uses discovery:
 
 1. `cvcue_api_search` with `keyword: "device template"` finds `GET /deviceconfiguration/devicetemplates`.
 2. `cvcue_api_schema` shows its parameters, including `fields` and `modelspecific`.
-3. `cvcue_api_execute` with `fields=["templateId","templateName"]` and `modelspecific=false`
+3. `cvcue_api_read` with `fields=["templateId","templateName"]` and `modelspecific=false`
    keeps the response small.
 4. For each template, `GET /deviceconfiguration/devicetemplates/{templateid}/references`.
 

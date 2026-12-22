@@ -6,76 +6,78 @@ process, using this machine's credentials.
 from __future__ import annotations
 
 import logging
-import os
 import secrets
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 
 from mcp.server.fastmcp import FastMCP
 
-from ..config.env import truthy
+from ..application.caller import Caller
 from ..config.local import ServerConfig
 from ..domain.safety.write_guard import WriteGuard
+from ..domain.tenancy.credentials import CvcueCredentials
 from ..infrastructure.cvcue.client import CvcueClient
 from ..infrastructure.persistence.file_notes import FileNotes
-from ..presentation.mcp.instructions import INSTRUCTIONS
-from ..presentation.mcp.registry import ToolDependencies, register_all
-from .tooling import common_tool_settings
+from ..infrastructure.spec_loader import load_catalog
+from ..presentation.mcp.registry import build_toolbox
+from ..presentation.mcp.server import create_mcp
 
 log = logging.getLogger(__name__)
 
+_WRITES_HINT = "Set CVCUE_ENABLE_WRITES=true in the server's environment (or .env) and restart it."
+
+
+class SharedClient:
+    """One client for every MCP session: opened by the first, closed when the last one ends."""
+
+    def __init__(self, creds: CvcueCredentials, new_client: Callable[[CvcueCredentials], CvcueClient]) -> None:
+        self._creds = creds
+        self._new_client = new_client
+        self._sessions = 0
+        self.client: CvcueClient | None = None
+
+    @asynccontextmanager
+    async def lifespan(self, _app: FastMCP) -> AsyncIterator[None]:
+        """Over HTTP this runs once per MCP session."""
+        if self.client is None:
+            self.client = await self._new_client(self._creds).__aenter__()
+            log.info("CV-CUE client ready → %s", self._creds.base_url or "(Launchpad discovery)")
+        client = self.client
+        self._sessions += 1
+        try:
+            yield
+        finally:
+            self._sessions -= 1
+            if self._sessions == 0:
+                self.client = None
+                await client.__aexit__(None, None, None)
+                log.info("CV-CUE client closed")
+
 
 def _write_guard(cfg: ServerConfig) -> WriteGuard | None:
-    if not truthy(os.environ.get("CVCUE_WRITE_GUARD"), default=False):
+    if not cfg.write_guard:
         return None
     creds = cfg.credentials
     return WriteGuard(secrets.token_bytes(32), "local", f"CV-CUE {creds.base_url or '(auto)'} as {creds.key_id}")
 
 
-def create_server(cfg: ServerConfig) -> FastMCP:
+def create_server(cfg: ServerConfig, new_client: Callable[[CvcueCredentials], CvcueClient] = CvcueClient) -> FastMCP:
     """
     Build the local FastMCP server.
 
     The multi-tenant hosted app is built by hosted.build_app.
     """
-    state: dict = {"client": None, "sessions": 0}
+    shared = SharedClient(cfg.credentials, new_client)
+    guard, notes = _write_guard(cfg), FileNotes(cfg.notes_path)
 
-    @asynccontextmanager
-    async def lifespan(_app: FastMCP) -> AsyncIterator[dict]:
-        """Over HTTP this runs once per MCP session: they share one client, closed when the last one ends."""
-        if state["client"] is None:
-            state["client"] = await CvcueClient(cfg.credentials).__aenter__()
-            log.info("CV-CUE client ready → %s", cfg.credentials.base_url or "(Launchpad discovery)")
-        client = state["client"]
-        state["sessions"] += 1
-        try:
-            yield {"client": client}
-        finally:
-            state["sessions"] -= 1
-            if state["sessions"] == 0:
-                state["client"] = None
-                await client.__aexit__(None, None, None)
-                log.info("CV-CUE client closed")
+    def caller() -> Caller:
+        return Caller(shared.client, problem="The CV-CUE client isn't ready: the server is still starting up.",
+                      writes=cfg.enable_writes, writes_hint=_WRITES_HINT, guard=guard, notes=notes)
 
-    def get_client() -> CvcueClient:
-        client = state["client"]
-        if client is None:
-            raise RuntimeError("CV-CUE client is not initialised — server still starting up")
-        return client
-
+    toolbox = build_toolbox(caller, partial(load_catalog, cfg.tools.spec_path), cfg.tools)
     # The host has to be known here: FastMCP only accepts localhost Host headers when it is a local address
-    mcp = FastMCP(name="cv-cue-mcp", instructions=INSTRUCTIONS, lifespan=lifespan,
-                  host=cfg.http_host, port=cfg.http_port)
-    guard = _write_guard(cfg)
-    notes = FileNotes(os.environ.get("CVCUE_NOTES_PATH") or "~/.cvcue-mcp/notes.json")
-    register_all(mcp, ToolDependencies(
-        gateway=get_client,
-        writes_enabled=lambda: cfg.enable_writes,
-        guard=lambda: guard,
-        notes=lambda: notes,
-        **common_tool_settings(cfg.openapi_spec_path),
-    ))
-
+    mcp = create_mcp(toolbox, lifespan=shared.lifespan, host=cfg.http_host, port=cfg.http_port)
     log.info("Server ready — transport: %s, writes %s, write guard %s", cfg.transport,
              "ENABLED" if cfg.enable_writes else "disabled", "on" if guard else "off")
     return mcp

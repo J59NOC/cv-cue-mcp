@@ -27,7 +27,7 @@ from mcp.server.auth.provider import (
 )
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
-from ...application.ports import OAuthRepository
+from ...application.hosted.ports import OAuthRepository
 
 ACCESS_PREFIX = "cvmcp_at_"
 REFRESH_PREFIX = "cvmcp_rt_"

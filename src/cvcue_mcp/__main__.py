@@ -32,6 +32,7 @@ import argparse
 import logging
 import os
 import sys
+from dataclasses import replace
 from importlib.util import find_spec
 
 
@@ -75,12 +76,14 @@ def _run_hosted(args: argparse.Namespace) -> None:
     except ImportError:
         sys.exit("ERROR: hosted mode needs uvicorn: pip install 'cv-cue-mcp[http]'")
     from .bootstrap.hosted import build_app
+    from .config.hosted import HostedSettings
 
     logging.getLogger("uvicorn.access").addFilter(_StripQuery())
+    settings = HostedSettings.from_env()
     uvicorn.run(
-        build_app(),
-        host=args.host or os.environ.get("MCP_HTTP_HOST", "0.0.0.0"),  # noqa: S104 - a public server in a container
-        port=args.port or int(os.environ.get("PORT") or os.environ.get("MCP_HTTP_PORT") or 8080),
+        build_app(settings),
+        host=args.host or settings.http_host,
+        port=args.port or settings.http_port,
         proxy_headers=True,
         forwarded_allow_ips="*",
         log_level="info",
@@ -104,9 +107,8 @@ def main() -> None:
     )
 
     if args.http:
-        cfg.transport = "http"
-        cfg.http_host = args.host or cfg.http_host
-        cfg.http_port = args.port or cfg.http_port
+        cfg = replace(cfg, transport="http", http_host=args.host or cfg.http_host,
+                      http_port=args.port or cfg.http_port)
 
     from .bootstrap.local import create_server
 

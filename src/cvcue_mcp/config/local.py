@@ -16,11 +16,12 @@ from __future__ import annotations
 import configparser
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..domain.tenancy.credentials import CvcueCredentials
-from .env import BUNDLED_SPEC, truthy
+from .env import truthy
+from .tools import ToolSettings
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +32,7 @@ _DEFAULT_INI = Path.home() / ".cvcue" / "credentials"
 _FIELDS = ("base_url", "key_id", "key_value", "username", "password", "cid", "verify_ssl")
 
 
-@dataclass
+@dataclass(frozen=True)
 class ServerConfig:
     credentials: CvcueCredentials
     log_level: str = "INFO"
@@ -39,7 +40,9 @@ class ServerConfig:
     http_host: str = "127.0.0.1"
     http_port: int = 8000
     enable_writes: bool = False     # allow mutating API calls
-    openapi_spec_path: str = str(BUNDLED_SPEC)
+    write_guard: bool = False       # preview each one first
+    notes_path: str = "~/.cvcue-mcp/notes.json"
+    tools: ToolSettings = field(default_factory=ToolSettings)
 
 
 # ---------------------------------------------------------------------------
@@ -144,5 +147,7 @@ def load_config() -> ServerConfig:
         http_host=os.environ.get("MCP_HTTP_HOST", "127.0.0.1"),
         http_port=int(os.environ.get("MCP_HTTP_PORT", "8000")),
         enable_writes=truthy(os.environ.get("CVCUE_ENABLE_WRITES"), default=False),
-        openapi_spec_path=os.environ.get("CVCUE_OPENAPI_SPEC") or str(BUNDLED_SPEC),
+        write_guard=truthy(os.environ.get("CVCUE_WRITE_GUARD"), default=False),
+        notes_path=os.environ.get("CVCUE_NOTES_PATH") or ServerConfig.notes_path,
+        tools=ToolSettings.from_env(),
     )

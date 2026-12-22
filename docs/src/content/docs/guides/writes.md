@@ -21,8 +21,8 @@ and layer 4 is `X-CVCUE-Write-Guard: true` (off unless you send it).
 Confirm before write is a per-connection setting, on by default for new connections. With it on,
 no write reaches CV-CUE the first time Claude tries it:
 
-1. Claude calls a write tool, such as `cvcue_reboot_aps` or a `PUT` through `cvcue_api_execute`.
-2. The server doesn't send it. It answers `confirm_required` with a **preview**: the action, the
+1. Claude calls a write tool, such as `cvcue_reboot_aps` or a `PUT` through `cvcue_api_write`.
+2. The server doesn't send it. It answers with status `confirm_required` and a **preview**: the action, the
    exact request, and which connection it targets. It also returns a `confirm_token`.
 3. Claude shows you the preview and waits for you to say yes.
 4. Claude repeats the **identical** call with the `confirm_token`, and only then does it run.
@@ -46,7 +46,10 @@ behaviour.
 - Curated tools marked ✎ in the [tool reference](/cv-cue-mcp/reference/tools/):
   `cvcue_create_location`, `cvcue_delete_location`, `cvcue_reboot_aps`,
   `cvcue_disconnect_client`, `cvcue_delete_ssid`.
-- Any `cvcue_api_execute` call that isn't a GET.
+- Every `cvcue_api_write` call. `cvcue_api_read` can only GET.
+
+These tools are also marked as writes in their MCP annotations (`readOnlyHint`, `destructiveHint`),
+so your client can let the read-only ones run freely and ask before the others.
 
 ## Recommendations
 

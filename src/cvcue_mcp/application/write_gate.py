@@ -1,38 +1,46 @@
-"""The checks every change to a live network passes through."""
+"""The only way to change a live network."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from ..domain.errors import DomainError, WritesDisabledError
-from .ports import GuardProvider
+from ..domain.safety.write_guard import WriteRequest
+from .caller import CurrentCaller
 
 
 class WriteGate:
     """
-    Use in this order: require_enabled(), then require_confirm() and input checks,
-    then authorize() with the exact request right before sending it.
+    send() makes every check itself, so a write can't skip one. Services call require_enabled() and
+    require_confirm() first only to give the most useful refusal before looking at the input.
     """
 
-    def __init__(self, enabled: Callable[[], bool], guard: GuardProvider) -> None:
-        self._enabled = enabled
-        self._guard = guard
+    def __init__(self, caller: CurrentCaller) -> None:
+        self._caller = caller
 
     @property
     def enabled(self) -> bool:
-        return self._enabled()
+        return self._caller().writes
 
     def require_enabled(self) -> None:
-        if not self.enabled:
-            raise WritesDisabledError
+        caller = self._caller()
+        _ = caller.gateway          # "not connected" explains more than "writes disabled"
+        if not caller.writes:
+            raise WritesDisabledError(caller.writes_hint)
 
     @staticmethod
     def require_confirm(refusal: str, *, confirm: bool) -> None:
         if not confirm:
             raise DomainError(refusal)
 
-    def authorize(self, action: str, request: dict[str, Any], confirm_token: str | None) -> None:
-        """Raises ConfirmationRequiredError if write guard is on and this request isn't approved yet."""
-        if guard := self._guard():
-            guard.check(action, request, confirm_token)
+    async def send(self, request: WriteRequest, confirm_token: str | None) -> Any:
+        """
+        Send the request and return CV-CUE's answer. Raises ConfirmationRequiredError, with nothing
+        sent, if write guard is on and this exact request isn't approved yet.
+        """
+        self.require_enabled()
+        caller = self._caller()
+        if caller.guard:
+            caller.guard.check(request, confirm_token)
+        return await caller.gateway.request(request.method, request.path, params=request.query, json=request.body,
+                                            version=request.version)

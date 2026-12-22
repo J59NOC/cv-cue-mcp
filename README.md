@@ -5,14 +5,15 @@ Unified Edge), Arista's cloud-managed Wi-Fi platform.
 
 - **33 curated tools** for day-to-day work: APs, clients, SSIDs, locations, events, WIPS/rogues,
   troubleshooting, application experience, audit log, switches
-- **4 discovery tools** that open up the **whole CV-CUE REST API** (602 operations across 24
+- **5 API tools** that open up the **whole CV-CUE REST API** (602 operations across 24
   modules) without registering hundreds of tools
 - **6 workflow prompts** in Claude's + menu: RF health review, client deep-dive, can't-connect
   diagnosis, site as-built document, rogue AP review, configuration audit
 - **Confirm before write**: writes are previewed and run only after the user's OK
 - **API caveats and notes**: live-tested quirks shown with each endpoint's schema, plus notes
   Claude saves as it learns
-- Every tool returns the same `{ok, data, message}` envelope
+- Every tool says whether it only **reads, writes or destroys** (MCP annotations), returns structured
+  content with a `status`, and reports failures as MCP errors with a machine-readable code
 - Secrets (PSK passphrases, RADIUS secrets, …) are **redacted** before they reach the model
 
 📖 **Docs: <https://sharanmahadevan.github.io/cv-cue-mcp/>**
@@ -144,19 +145,20 @@ Full reference with parameters: [Tools](https://sharanmahadevan.github.io/cv-cue
 
 | Area | Tools |
 |---|---|
-| Session / system | `cvcue_session_info`, `cvcue_server_info` |
+| Session / system | `cvcue_session_info`, `cvcue_server_info`, `cvcue_audit_log` |
 | Connections (hosted) | `cvcue_list_connections`, `cvcue_use_connection` |
 | Locations | `cvcue_list_locations`, `cvcue_get_location`, `cvcue_create_location`✎, `cvcue_delete_location`✎ |
 | Access points | `cvcue_list_aps`, `cvcue_get_ap`, `cvcue_ap_health_summary`, `cvcue_list_radios`, `cvcue_reboot_aps`✎ |
 | Clients | `cvcue_list_clients`, `cvcue_find_client`, `cvcue_client_health_summary`, `cvcue_client_association_history`, `cvcue_disconnect_client`✎ |
 | SSIDs | `cvcue_list_ssids`, `cvcue_get_ssid`, `cvcue_ssid_usage`, `cvcue_delete_ssid`✎ |
 | Events / WIPS | `cvcue_query_events`, `cvcue_event_summary`, `cvcue_list_rogue_aps`, `cvcue_rogue_ap_summary` |
-| Troubleshooting | `cvcue_network_health`, `cvcue_client_events`, `cvcue_device_logs`, `cvcue_troubleshoot_client` |
+| Troubleshooting | `cvcue_network_health`, `cvcue_application_health`, `cvcue_connectivity_tests`, `cvcue_client_events`, `cvcue_device_logs`, `cvcue_troubleshoot_client` |
 | Wired | `cvcue_list_switches`, `cvcue_list_wired_clients` |
-| Full API | `cvcue_api_modules` → `cvcue_api_search` → `cvcue_api_schema` → `cvcue_api_execute` |
+| Full API | `cvcue_api_modules` → `cvcue_api_search` → `cvcue_api_schema` → `cvcue_api_read` / `cvcue_api_write`✎ |
+| Endpoint notes | `cvcue_save_endpoint_note`, `cvcue_delete_endpoint_note` |
 
 ✎ = mutating. These need writes enabled, and destructive ones also need `confirm=true`.
-`cvcue_api_execute` refuses anything other than GET unless writes are enabled, and refuses write
+`cvcue_api_read` can only GET. `cvcue_api_write` makes every other call, and refuses write
 bodies that contain the `***REDACTED***` placeholder (so a read-modify-write can't overwrite a
 real secret with the mask).
 
@@ -170,7 +172,7 @@ real secret with the mask).
 - **Time:** `fromtime`/`totime` are epoch **milliseconds**. Some spec descriptions say
   microseconds, but the live server rejects µs values.
 - **Versioning:** each module has its own version, chosen with the `Version` request header.
-  When it's omitted the server uses its latest; `cvcue_api_execute` takes `version=` to pin one.
+  When it's omitted the server uses its latest; `cvcue_api_read` and `cvcue_api_write` take `version=` to pin one.
 - **Locations:** `POST /locations` takes the *parent* folder with the new location under
   `children`; `cvcue_create_location` returns just the new location and its id.
 - **Big responses:** `fields=[...]` does a selective fetch on many GETs (unsupported fields fail

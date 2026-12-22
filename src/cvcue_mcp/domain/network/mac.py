@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ..errors import DomainError
+
 _DIGITS = 12
 _HEX = set("0123456789ABCDEF")
 
@@ -24,7 +26,7 @@ class MacAddress(str):
     @classmethod
     def parse(cls, value: str) -> MacAddress:
         if not cls.is_valid(value):
-            raise ValueError(f"'{value}' is not a MAC address (expected 12 hex digits, e.g. AA:BB:CC:DD:EE:FF)")
+            raise DomainError(f"'{value}' is not a MAC address (expected 12 hex digits, e.g. AA:BB:CC:DD:EE:FF)")
         bare = _bare(value)
         return cls(":".join(bare[i:i + 2] for i in range(0, _DIGITS, 2)))
 

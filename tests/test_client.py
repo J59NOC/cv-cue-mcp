@@ -5,8 +5,9 @@ from typing import Any
 import httpx
 import pytest
 
+from cvcue_mcp.domain.errors import GatewayAuthError, GatewayError, GatewayUnavailableError
 from cvcue_mcp.domain.tenancy.credentials import CvcueCredentials
-from cvcue_mcp.infrastructure.cvcue.client import CvcueAPIError, CvcueAuthError, CvcueClient
+from cvcue_mcp.infrastructure.cvcue.client import CvcueClient
 
 BASE = "https://awm.example.com/wifi/api"
 
@@ -75,13 +76,13 @@ async def test_version_header() -> None:
 async def test_bad_credentials() -> None:
     bad = CvcueCredentials(base_url=BASE, key_id="K", key_value="nope")
     async with CvcueClient(bad, transport=httpx.MockTransport(FakeServer())) as c:
-        with pytest.raises(CvcueAuthError):
+        with pytest.raises(GatewayAuthError):
             await c.get("/x")
 
 
 async def test_api_error_raised() -> None:
     async with CvcueClient(creds(), transport=httpx.MockTransport(FakeServer())) as c:
-        with pytest.raises(CvcueAPIError) as ei:
+        with pytest.raises(GatewayError) as ei:
             await c.get("/boom")
         assert ei.value.status == 400
 
@@ -117,9 +118,9 @@ async def test_post_not_retried_on_5xx_but_get_is(monkeypatch: pytest.MonkeyPatc
         return httpx.Response(503)
 
     async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
-        with pytest.raises(CvcueAPIError):
-            await c.post("/manageddevices/aps/reboot", json=["AA:BB:CC:DD:EE:FF"])
-        with pytest.raises(CvcueAPIError):
+        with pytest.raises(GatewayError):
+            await c.request("POST", "/manageddevices/aps/reboot", json=["AA:BB:CC:DD:EE:FF"])
+        with pytest.raises(GatewayError):
             await c.get("/a")
     assert hits == {"POST": 1, "GET": 3}
 
@@ -211,7 +212,7 @@ async def test_launchpad_refusing_both_spellings_is_a_rejected_key() -> None:
     types = []
     transport = launchpad({"apiKeyCredentials": 401, "apikeycredentials": 400}, types, ["a.example.com"])
     async with CvcueClient(creds(base_url=""), transport=transport) as c:
-        with pytest.raises(CvcueAuthError, match="HTTP 401, then 400"):
+        with pytest.raises(GatewayAuthError, match="HTTP 401, then 400"):
             await c.get("/x")
         assert c.auth_failed
     assert len(types) == 2
@@ -221,7 +222,7 @@ async def test_launchpad_outage_is_not_retried_with_the_other_spelling() -> None
     types = []
     async with CvcueClient(creds(base_url=""),
                            transport=launchpad({"apiKeyCredentials": 503}, types, ["a.example.com"])) as c:
-        with pytest.raises(httpx.HTTPStatusError):
+        with pytest.raises(GatewayUnavailableError):
             await c.get("/x")
         assert not c.auth_failed
     assert types == ["apiKeyCredentials"]
@@ -230,7 +231,7 @@ async def test_launchpad_outage_is_not_retried_with_the_other_spelling() -> None
 async def test_unreachable_discovered_server_is_looked_up_again() -> None:
     urls = ["down.example.com"]
     async with CvcueClient(creds(base_url=""), transport=launchpad({}, [], urls)) as c:
-        with pytest.raises(CvcueAuthError, match="Cannot reach"):
+        with pytest.raises(GatewayUnavailableError, match="Cannot reach"):
             await c.get("/x")
         assert not c.auth_failed
         urls[0] = "b.example.com"
@@ -247,7 +248,7 @@ async def test_only_a_refused_login_marks_the_credentials_as_failed(status: int,
         return httpx.Response(401 if len(logins) == 2 else 200, json={"ok": True})
 
     async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
-        with pytest.raises(CvcueAuthError):
+        with pytest.raises(GatewayAuthError if rejected else GatewayUnavailableError):
             await c.get("/x")                     # the session expired, and logging in again fails
         assert c.auth_failed is rejected
         assert await c.get("/x") == {"ok": True}

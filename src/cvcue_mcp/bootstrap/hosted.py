@@ -28,10 +28,10 @@ import asyncio
 import hashlib
 import hmac
 import logging
-import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from functools import partial
 
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.fastmcp import FastMCP
@@ -43,29 +43,25 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp
 
-from ..application.hosted.caller import (
-    CallerResolver,
-    current_caller,
-    current_gateway,
-    current_guard,
-    current_writes,
-)
+from ..application.hosted.caller import CallerResolver, current_caller
 from ..application.hosted.connections import ConnectionService
-from ..config.env import BUNDLED_SPEC
 from ..config.hosted import HostedSettings
+from ..domain.tenancy.credentials import CvcueCredentials
 from ..infrastructure.cvcue.client import CvcueClient
 from ..infrastructure.cvcue.pool import ClientPool
 from ..infrastructure.google import GoogleSignIn
 from ..infrastructure.persistence.cipher import Cipher
 from ..infrastructure.persistence.database import Database
 from ..infrastructure.persistence.repositories import SqliteConnections, SqliteNotes, SqliteOAuth, SqliteUsers
-from ..presentation.mcp.instructions import HOSTED_NOTE, INSTRUCTIONS
-from ..presentation.mcp.registry import ToolDependencies, register_all
+from ..infrastructure.spec_loader import load_catalog
+from ..presentation.mcp.instructions import HOSTED_NOTE
+from ..presentation.mcp.registry import build_toolbox
+from ..presentation.mcp.server import create_mcp
+from ..presentation.mcp.toolkit import Toolbox
 from ..presentation.mcp.tools import connections as connection_tools
 from ..presentation.web.middleware import CredentialMiddleware, RegistrationRateLimit
 from ..presentation.web.oauth import SCOPE, CvcueOAuthProvider
 from ..presentation.web.routes import WebDependencies, build_routes
-from .tooling import common_tool_settings
 
 log = logging.getLogger(__name__)
 
@@ -81,10 +77,10 @@ class AppState:
     pool: ClientPool
 
 
-def _build_mcp(settings: HostedSettings, provider: CvcueOAuthProvider) -> FastMCP:
-    return FastMCP(
-        name="cv-cue-mcp",
-        instructions=INSTRUCTIONS + HOSTED_NOTE,
+def _build_mcp(toolbox: Toolbox, settings: HostedSettings, provider: CvcueOAuthProvider) -> FastMCP:
+    return create_mcp(
+        toolbox,
+        note=HOSTED_NOTE,
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
@@ -124,46 +120,36 @@ def _add_lifespan(inner: Starlette, state: AppState) -> None:
 class HostedApp(SessionMiddleware):
     """The complete ASGI app. Its parts are exposed for tests and scripts."""
 
-    def __init__(self, app: ASGIApp, *, state: AppState, inner: Starlette, mcp: FastMCP) -> None:
+    def __init__(self, app: ASGIApp, *, state: AppState, inner: Starlette, toolbox: Toolbox) -> None:
         settings = state.settings
         super().__init__(app, secret_key=settings.session_secret, session_cookie="cvcue_session",
                          max_age=14 * 24 * 3600, same_site="lax",
                          https_only=settings.public_url.startswith("https://"))
         self.state = state
         self.inner = inner
-        self.mcp = mcp
+        self.toolbox = toolbox
 
 
-def build_app(settings: HostedSettings | None = None) -> HostedApp:
-    settings = settings or HostedSettings.from_env()
+def build_app(settings: HostedSettings,
+              new_client: Callable[[CvcueCredentials], CvcueClient] = CvcueClient) -> HostedApp:
     dashboard_url = f"{settings.public_url}/dashboard"
 
     db = Database(settings.db_path)
     users, oauth = SqliteUsers(db), SqliteOAuth(db)
     connections = SqliteConnections(db, Cipher(settings.master_key))
-    pool = ClientPool(settings.pool_max, settings.pool_idle_ttl)
+    pool = ClientPool(settings.pool_max, settings.pool_idle_ttl, new_client)
     state = AppState(settings, db, connections, oauth, pool)
 
     guard_secret = hmac.new(settings.session_secret.encode(), b"cv-cue-mcp write guard", hashlib.sha256).digest()
-    callers = CallerResolver(connections, pool, guard_secret, allow_writes=settings.allow_writes,
-                             dashboard_url=dashboard_url)
-    connection_service = ConnectionService(users, connections, pool, CvcueClient, allow_writes=settings.allow_writes,
+    callers = CallerResolver(connections, pool, guard_secret, partial(SqliteNotes, db),
+                             allow_writes=settings.allow_writes, dashboard_url=dashboard_url)
+    connection_service = ConnectionService(users, connections, pool, new_client, allow_writes=settings.allow_writes,
                                            allowed_host_suffixes=settings.allowed_host_suffixes)
 
-    def notes() -> SqliteNotes | None:
-        caller = current_caller()
-        return SqliteNotes(db, caller.user_id) if caller and caller.user_id else None
-
     provider = CvcueOAuthProvider(oauth, settings.public_url)
-    mcp = _build_mcp(settings, provider)
-    tool = register_all(mcp, ToolDependencies(
-        gateway=current_gateway,
-        writes_enabled=current_writes,
-        guard=current_guard,
-        notes=notes,
-        **common_tool_settings(os.environ.get("CVCUE_OPENAPI_SPEC") or str(BUNDLED_SPEC)),
-    ))
-    connection_tools.register(tool, connection_service, dashboard_url)
+    toolbox = build_toolbox(current_caller, partial(load_catalog, settings.tools.spec_path), settings.tools)
+    connection_tools.register(toolbox, connection_service, current_caller, dashboard_url)
+    mcp = _build_mcp(toolbox, settings, provider)
 
     async def healthz(_: Request) -> JSONResponse:
         return JSONResponse({"status": "ok", "sessions": len(pool)})
@@ -178,5 +164,5 @@ def build_app(settings: HostedSettings | None = None) -> HostedApp:
     _add_lifespan(inner, state)
 
     app = CredentialMiddleware(inner, settings, provider, callers, mcp.settings.streamable_http_path)
-    app = RegistrationRateLimit(app, per_minute=int(os.environ.get("CVCUE_REGISTER_PER_MINUTE", "5")))
-    return HostedApp(app, state=state, inner=inner, mcp=mcp)
+    app = RegistrationRateLimit(app, per_minute=settings.registrations_per_minute)
+    return HostedApp(app, state=state, inner=inner, toolbox=toolbox)

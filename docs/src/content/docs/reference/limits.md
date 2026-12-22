@@ -5,8 +5,9 @@ description: Response sizes, paging, token lifetimes, session caching and reques
 
 | Limit | Value | What happens when you hit it |
 |---|---|---|
-| `cvcue_api_execute` response size | 100,000 characters | Refused with `status: 413`, the response size, a preview of its shape, and tips to narrow it |
-| Page size on list tools | up to 500 records per call | Use `start` / `page_size` to page |
+| `cvcue_api_read` response size | 100,000 characters | Fails with `response_too_large`, the response size, a preview of its shape, and tips to narrow it |
+| `cvcue_api_write` response size | 100,000 characters | The write counts as done; its shape is returned instead of the response |
+| Page size on list tools | up to 500 records per call | A larger `page_size` is refused. Use `start` / `page_size` to page |
 | Rollup tools (health summaries) | up to 10,000 records | Totals are still reported; lists are capped |
 | `cvcue_query_events`, `cvcue_event_summary` | newest 5,000 events in the window | `truncated: true`; narrow the time window or location |
 | `cvcue_audit_log` | up to 500 entries per call | `total` still counts every match; narrow it with `hours` or `text` |

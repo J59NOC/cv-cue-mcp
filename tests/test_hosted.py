@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+from functools import partial
 from typing import Any, Self
 from urllib.parse import parse_qs, urlsplit
 
@@ -12,11 +13,13 @@ import httpx
 import pytest
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from mcp.types import CallToolResult
 from pytest_httpx import HTTPXMock
 from starlette.datastructures import Headers
 
 from cvcue_mcp.bootstrap.hosted import build_app
 from cvcue_mcp.config.hosted import HostedSettings
+from cvcue_mcp.config.tools import ToolSettings
 from cvcue_mcp.domain.safety import write_guard
 from cvcue_mcp.domain.safety.redaction import REDACTED
 from cvcue_mcp.domain.tenancy.credentials import CredentialError, CvcueCredentials, UnreadableKeyError, check_base_url
@@ -26,6 +29,8 @@ from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 from cvcue_mcp.infrastructure.persistence.database import Database
 from cvcue_mcp.infrastructure.persistence.repositories import SqliteConnections, SqliteUsers
 from cvcue_mcp.presentation.web.byok import parse_byok
+
+from .test_tools import result_of
 
 BASE = "https://awm1.srv.wifi.arista.com/wifi/api"
 PUBLIC = "http://localhost:8080"
@@ -64,15 +69,9 @@ def upstream(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.fixture(autouse=True)
-def mock_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
+def clear_records() -> None:
     logins.clear()
     writes_sent.clear()
-    orig = CvcueClient.__init__
-
-    def patched(self: CvcueClient, creds: CvcueCredentials) -> None:
-        orig(self, creds, transport=httpx.MockTransport(upstream))
-
-    monkeypatch.setattr(CvcueClient, "__init__", patched)
 
 
 def settings(**kw: Any) -> HostedSettings:
@@ -87,7 +86,7 @@ MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": 
 
 class Hosted:
     def __init__(self, s: HostedSettings) -> None:
-        self.app = build_app(s)
+        self.app = build_app(s, partial(CvcueClient, transport=httpx.MockTransport(upstream)))
 
     async def __aenter__(self) -> Self:
         inner = self.app.inner
@@ -108,7 +107,7 @@ class Hosted:
             h["Authorization"] = f"Bearer {auth}"
         r = await self.http.post("/mcp", json=body, headers=h)
         assert r.status_code == 200, r.text
-        return json.loads(r.json()["result"]["content"][0]["text"])
+        return result_of(CallToolResult.model_validate(r.json()["result"]))
 
     def csrf(self, html: str) -> str:
         return re.search(r'name=csrf value="([^"]+)"', html).group(1)
@@ -266,21 +265,21 @@ async def test_full_oauth_flow_and_tools() -> None:
         tok = await h.oauth()
         at = tok["access_token"]
         d = await h.call("cvcue_list_locations", auth=at)
-        assert d["ok"]
+        assert d["status"] == "ok"
         assert logins[-1] == "K1"
         # writes: connection is read-only by default
         d = await h.call("cvcue_create_location", {"name": "New", "parent_id": 0}, auth=at)
-        assert not d["ok"]
-        assert "disabled" in d["message"]
+        assert d["error"]["code"] == "writes_disabled"
+        assert f"for 'HQ' at {PUBLIC}/dashboard" in d["message"]
         # second connection + switching from Claude
         await h.add_connection("Lab", "K2", writes=True)
         d = await h.call("cvcue_list_connections", auth=at)
         assert [c["name"] for c in d["data"]["connections"]] == ["HQ", "Lab"]
         assert d["data"]["in_use"] == "HQ"
         d = await h.call("cvcue_use_connection", {"name": "lab"}, auth=at)
-        assert d["ok"]
+        assert d["status"] == "ok"
         d = await h.call("cvcue_create_location", {"name": "New", "parent_id": 0}, auth=at)
-        assert d["ok"]
+        assert d["status"] == "ok"
         assert d["data"]["id"] == 9
         assert logins[-1] == "K2"
         # refresh rotates tokens; old access token stops working
@@ -289,7 +288,7 @@ async def test_full_oauth_flow_and_tools() -> None:
         assert new["access_token"] != at
         r = await h.http.post("/mcp", json={}, headers={**MCP_HEADERS, "Authorization": f"Bearer {at}"})
         assert r.status_code == 401
-        assert (await h.call("cvcue_list_locations", auth=new["access_token"]))["ok"]
+        assert (await h.call("cvcue_list_locations", auth=new["access_token"]))["status"] == "ok"
         # disconnect from dashboard revokes it
         page = (await h.http.get("/dashboard")).text
         assert "Claude" in page
@@ -310,7 +309,7 @@ async def test_oauth_user_without_connection_gets_clear_error() -> None:
         for cid in re.findall(r"/connections/(c_[^/]+)/delete", page):
             await h.http.post(f"/connections/{cid}/delete", data={"csrf": h.csrf(page)})
         d = await h.call("cvcue_list_locations", auth=tok["access_token"])
-        assert not d["ok"]
+        assert d["error"]["code"] == "not_connected"
         assert "/dashboard" in d["message"]
 
 
@@ -347,39 +346,38 @@ async def test_delete_account_revokes_everything() -> None:
 async def test_byok_still_works() -> None:
     async with Hosted(settings(allow_writes=True)) as h:
         d = await h.call("cvcue_list_locations", auth="K9:secret", **{"X-CVCUE-Base-URL": BASE})
-        assert d["ok"]
+        assert d["status"] == "ok"
         assert logins == ["K9"]
         d = await h.call("cvcue_list_locations", **{"X-CVCUE-Key-Id": "K8", "X-CVCUE-Key-Value": "v",
                                                     "X-CVCUE-Base-URL": BASE})
-        assert d["ok"]
+        assert d["status"] == "ok"
         assert logins[-1] == "K8"
         d = await h.call("cvcue_list_connections", auth="K9:secret", **{"X-CVCUE-Base-URL": BASE})
-        assert not d["ok"]
+        assert d["status"] == "error"
         r = await h.http.post("/mcp", json={}, headers={**MCP_HEADERS, "Authorization": "Bearer A:B",
                                                          "X-CVCUE-Base-URL": "https://evil.example.com/x"})
         assert r.status_code == 400
         d = await h.call("cvcue_list_locations", auth="BAD:key", **{"X-CVCUE-Base-URL": BASE})
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "rejected" in d["message"]
 
 
-async def test_redaction_size_cap_and_writes_byok(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CVCUE_MAX_RESPONSE_CHARS", "10000")
-    async with Hosted(settings(allow_writes=True)) as h:
+async def test_redaction_size_cap_and_writes_byok() -> None:
+    async with Hosted(settings(allow_writes=True, tools=ToolSettings(max_response_chars=10_000))) as h:
         hb = {"X-CVCUE-Base-URL": BASE}
-        d = await h.call("cvcue_api_execute", {"method": "GET", "path": "/ssid"}, auth="K:v", **hb)
+        d = await h.call("cvcue_api_read", {"path": "/ssid"}, auth="K:v", **hb)
         assert d["data"]["pskPassphrase"] == REDACTED
         assert d["data"]["radiusSettingsPasswordOption"] == 0
         assert d["data"]["nested"][0]["authPrimaryRadiusSecret"] == REDACTED
-        d = await h.call("cvcue_api_execute", {"method": "PUT", "path": "/ssid", "body": d["data"]}, auth="K:v",
+        d = await h.call("cvcue_api_write", {"method": "PUT", "path": "/ssid", "body": d["data"]}, auth="K:v",
                          **hb, **{"X-CVCUE-Enable-Writes": "true"})
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "placeholder" in d["message"]
-        d = await h.call("cvcue_api_execute", {"method": "GET", "path": "/big"}, auth="K:v", **hb)
-        assert d["status"] == 413
-        assert d["data"]["shape"]["length"] == 200
+        d = await h.call("cvcue_api_read", {"path": "/big"}, auth="K:v", **hb)
+        assert d["error"]["code"] == "response_too_large"
+        assert d["error"]["details"]["shape"]["length"] == 200
         d = await h.call("cvcue_delete_location", {"location_id": 9, "confirm": True}, auth="K:v", **hb)
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "disabled" in d["message"]
 
 
@@ -394,45 +392,43 @@ async def test_write_guard_previews_then_executes() -> None:
         at = (await h.oauth())["access_token"]
         args = {"name": "New", "parent_id": 0}
         d = await h.call("cvcue_create_location", args, auth=at)
-        assert not d["ok"]
-        assert d["message"].startswith("confirm_required")
-        g = d["data"]["guard"]
+        assert d["status"] == "confirm_required"
+        g = d["data"]
         assert g["target"].startswith("connection 'HQ'")
         assert g["request"]["body"]["children"][0]["name"] == "New"
         # a different request can't reuse the token
         other = {**args, "name": "Other", "confirm_token": g["confirm_token"]}
         d = await h.call("cvcue_create_location", other, auth=at)
-        assert not d["ok"]
+        assert d["status"] == "confirm_required"
         assert "doesn't match" in d["message"]
         # a tampered token fails
         bad = g["confirm_token"][:-2] + ("00" if not g["confirm_token"].endswith("00") else "11")
         d = await h.call("cvcue_create_location", {**args, "confirm_token": bad}, auth=at)
-        assert not d["ok"]
-        assert "confirm_required" in d["message"]
+        assert d["status"] == "confirm_required"
         # the identical call with the token runs
         assert writes_sent == []
         d = await h.call("cvcue_create_location", {**args, "confirm_token": g["confirm_token"]}, auth=at)
-        assert d["ok"]
+        assert d["status"] == "ok"
         assert d["data"]["id"] == 9
         assert writes_sent == ["POST /locations"]
         # api_execute writes are guarded too; GETs are not
-        d = await h.call("cvcue_api_execute", {"method": "DELETE", "path": "/locations", "body": {"id": 9}}, auth=at)
-        assert d["message"].startswith("confirm_required")
-        assert d["data"]["guard"]["request"]["method"] == "DELETE"
-        assert (await h.call("cvcue_api_execute", {"method": "GET", "path": "/system/version"}, auth=at))["ok"]
+        d = await h.call("cvcue_api_write", {"method": "DELETE", "path": "/locations", "body": {"id": 9}}, auth=at)
+        assert d["status"] == "confirm_required"
+        assert d["data"]["request"]["method"] == "DELETE"
+        assert (await h.call("cvcue_api_read", {"path": "/system/version"}, auth=at))["status"] == "ok"
         # a token minted for one connection doesn't work on another
         await h.add_connection("Lab", "K2", writes=True, guard=True)
         await h.call("cvcue_use_connection", {"name": "Lab"}, auth=at)
         d = await h.call("cvcue_create_location", {**args, "confirm_token": g["confirm_token"]}, auth=at)
-        assert d["message"].startswith("confirm_required")
-        assert "'Lab'" in d["data"]["guard"]["target"]
+        assert d["status"] == "confirm_required"
+        assert "'Lab'" in d["data"]["target"]
         # turning the guard off on the dashboard lets writes through directly
         page = (await h.http.get("/dashboard")).text
         for cid in re.findall(r"/connections/(c_[^/]+)/guard", page):
             await h.http.post(f"/connections/{cid}/guard", data={"csrf": h.csrf(page), "on": "0"})
         assert "writes run without asking" in (await h.http.get("/dashboard")).text
         d = await h.call("cvcue_create_location", args, auth=at)
-        assert d["ok"]
+        assert d["status"] == "ok"
 
 
 async def test_write_guard_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -440,19 +436,19 @@ async def test_write_guard_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
         hb = {"X-CVCUE-Base-URL": BASE, "X-CVCUE-Enable-Writes": "true", "X-CVCUE-Write-Guard": "true"}
         reboot = {"mac_addresses": ["aa-bb-cc-dd-ee-ff"], "confirm": True}
         d = await h.call("cvcue_reboot_aps", reboot, auth="K:v", **hb)
-        g = d["data"]["guard"]
-        assert g["request"]["aps"] == ["AA:BB:CC:DD:EE:FF"]
+        g = d["data"]
+        assert g["request"]["body"] == ["AA:BB:CC:DD:EE:FF"]
         assert g["target"] == "raw API key K"
         real = write_guard.time.time
         monkeypatch.setattr(write_guard.time, "time", lambda: real() + write_guard.GUARD_TTL + 5)
         d = await h.call("cvcue_reboot_aps", {"mac_addresses": ["aa-bb-cc-dd-ee-ff"], "confirm": True,
                                               "confirm_token": g["confirm_token"]}, auth="K:v", **hb)
-        assert not d["ok"]
+        assert d["status"] == "confirm_required"
         assert "expired" in d["message"]
         # without the header, raw-key writes aren't guarded
         hb.pop("X-CVCUE-Write-Guard")
         d = await h.call("cvcue_reboot_aps", reboot, auth="K:v", **hb)
-        assert d["ok"]
+        assert d["status"] == "ok"
 
 
 async def test_endpoint_notes_and_caveats() -> None:
@@ -465,14 +461,14 @@ async def test_endpoint_notes_and_caveats() -> None:
         assert any("0-based" in c for c in d["data"]["caveats"])
         assert d["data"]["your_notes"] == []
         d = await h.call("cvcue_save_endpoint_note", {**sch, "note": "x"}, auth=ada)
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "characters" in d["message"]
         nope = {"method": "GET", "path": "/nope", "note": "hello there"}
         d = await h.call("cvcue_save_endpoint_note", nope, auth=ada)
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "not in the API spec" in d["message"]
         d = await h.call("cvcue_save_endpoint_note", {**sch, "note": "Sort with  sortby=name only."}, auth=ada)
-        assert d["ok"]
+        assert d["status"] == "ok"
         note_id = d["data"]["id"]
         d = await h.call("cvcue_save_endpoint_note", {**sch, "note": "sort with sortby=name ONLY."}, auth=ada)
         assert d["data"]["duplicate"]
@@ -481,7 +477,7 @@ async def test_endpoint_notes_and_caveats() -> None:
         for i in range(9):
             await h.call("cvcue_save_endpoint_note", {**sch, "note": f"note number {i}"}, auth=ada)
         d = await h.call("cvcue_save_endpoint_note", {**sch, "note": "one too many"}, auth=ada)
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "already has 10" in d["message"]
         # another user sees none of them and can't delete them
         h.http.cookies.clear()
@@ -489,13 +485,13 @@ async def test_endpoint_notes_and_caveats() -> None:
         await h.add_connection("Bob", "KB")
         bob = (await h.oauth())["access_token"]
         assert (await h.call("cvcue_api_schema", sch, auth=bob))["data"]["your_notes"] == []
-        assert not (await h.call("cvcue_delete_endpoint_note", {"note_id": note_id}, auth=bob))["ok"]
-        assert (await h.call("cvcue_delete_endpoint_note", {"note_id": note_id}, auth=ada))["ok"]
+        assert (await h.call("cvcue_delete_endpoint_note", {"note_id": note_id}, auth=bob))["status"] == "error"
+        assert (await h.call("cvcue_delete_endpoint_note", {"note_id": note_id}, auth=ada))["status"] == "ok"
         assert len((await h.call("cvcue_api_schema", sch, auth=ada))["data"]["your_notes"]) == 9
         # raw keys have no account to store notes in
         d = await h.call("cvcue_save_endpoint_note", {**sch, "note": "hello there"}, auth="K:v",
                          **{"X-CVCUE-Base-URL": BASE})
-        assert not d["ok"]
+        assert d["status"] == "error"
         assert "sign in" in d["message"]
 
 
@@ -556,7 +552,7 @@ async def test_pool_keeps_clients_open_while_requests_use_them() -> None:
     def key(n: int) -> CvcueCredentials:
         return CvcueCredentials(base_url=BASE, key_id=f"K{n}", key_value="v")
 
-    pool = ClientPool(max_clients=2)
+    pool = ClientPool(2, new_client=partial(CvcueClient, transport=httpx.MockTransport(upstream)))
     busy = await pool.get(key(1), tag="c1")
     await busy.get("/system/version")
     pool.forget_connection("c1")                      # e.g. writes toggled on the dashboard

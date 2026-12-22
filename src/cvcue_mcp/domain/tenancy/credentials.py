@@ -13,7 +13,8 @@ class CredentialError(DomainError):
     """The caller's credentials or connection settings are not acceptable."""
 
     def __init__(self, status: int, message: str) -> None:
-        super().__init__(message, status=status)
+        super().__init__(message)
+        self.status = status      # HTTP status for the web layer
 
 
 class UnreadableKeyError(DomainError):
@@ -23,11 +24,11 @@ class UnreadableKeyError(DomainError):
         super().__init__("The stored key can't be decrypted. Delete this connection and add it again.")
 
 
-@dataclass
+@dataclass(frozen=True)
 class CvcueCredentials:
     """
     Either an API key (cloud) or a username and password (on-premises).
-    base_url may be empty for API keys: it is then discovered through Launchpad.
+    base_url may be empty for API keys: the client then finds the server through Launchpad.
     """
 
     base_url: str
@@ -39,7 +40,7 @@ class CvcueCredentials:
     verify_ssl: bool = True
 
     def __post_init__(self) -> None:
-        self.base_url = self.base_url.strip().rstrip("/")
+        object.__setattr__(self, "base_url", self.base_url.strip().rstrip("/"))
 
     @property
     def auth_type(self) -> str:

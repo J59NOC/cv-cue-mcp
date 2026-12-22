@@ -1,6 +1,6 @@
 ---
 title: CV-CUE API notes
-description: Quirks of the CV-CUE REST API that matter when calling it through cvcue_api_execute.
+description: Quirks of the CV-CUE REST API that matter when calling it directly.
 ---
 
 Things worth knowing when Claude (or you) call the CV-CUE API directly:
@@ -13,7 +13,7 @@ Things worth knowing when Claude (or you) call the CV-CUE API directly:
 - **Time is in milliseconds.** `fromtime` / `totime` are epoch milliseconds. Some spec text says
   microseconds, but the live server rejects µs values.
 - **Module versions.** Each module has its own API version, chosen with the `Version` header. The
-  server uses its latest when it's omitted; `cvcue_api_execute` takes `version=` to pin one.
+  server uses its latest when it's omitted; `cvcue_api_read` and `cvcue_api_write` take `version=` to pin one.
 - **Creating locations.** `POST /locations` takes the *parent* folder with the new location under
   `children`, and echoes the whole parent back. `cvcue_create_location` does this for you and
   returns just the new location's ID.
