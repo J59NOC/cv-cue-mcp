@@ -94,3 +94,11 @@ def test_ap_radio_fields_and_ignored_config() -> None:
     assert ap.has_problem
     assert ap.summary()["radios"] == [{"radioId": 1, "noiseFloor": -95, "operatingBand": "BAND_5_GHZ"}]
     assert not AccessPoint({"configPushStatus": "APPLIED"}).has_problem
+
+
+@pytest.mark.parametrize(("count", "total", "truncated"), [(1200, 1200, False), (5400, 5000, True)])
+async def test_event_summary_counts_the_window(count: int, total: int, truncated: object) -> None:
+    gw = FakeGateway(paged("eventList", events(count, high_from=1000)))
+    d = await EventService(lambda: gw).summary(None, 24)
+    assert (d["total_events"], d["truncated"]) == (total, truncated)
+    assert d["by_severity"] == {"LOW": 1000, "HIGH": total - 1000}

@@ -581,7 +581,7 @@ async def test_requests_release_their_client() -> None:
     async with Hosted(settings()) as h:
         await h.call("cvcue_server_info", auth="K1:v", **{"X-CVCUE-Base-URL": BASE})
         assert len(h.app.state.pool) == 1
-        assert not h.app.state.pool._leased  # noqa: SLF001 - a leak has no other visible sign
+        assert h.app.state.pool.in_use == 0
 
 
 async def test_unreadable_key_does_not_stop_the_server() -> None:

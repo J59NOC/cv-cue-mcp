@@ -8,6 +8,7 @@ description: Response sizes, paging, token lifetimes, session caching and reques
 | `cvcue_api_execute` response size | 100,000 characters | Refused with `status: 413`, the response size, a preview of its shape, and tips to narrow it |
 | Page size on list tools | up to 500 records per call | Use `start` / `page_size` to page |
 | Rollup tools (health summaries) | up to 10,000 records | Totals are still reported; lists are capped |
+| `cvcue_query_events`, `cvcue_event_summary` | newest 5,000 events in the window | `truncated: true`; narrow the time window or location |
 | Access token | 1 hour | Your client refreshes it automatically |
 | Refresh token | 30 days, rotated on use | Approve the client again |
 | Authorization request | 15 minutes | Start the connection again from your client |

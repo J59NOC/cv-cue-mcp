@@ -17,6 +17,7 @@ _SECRET_KEY_PARTS = (
 # Matched at the end only: wepKeyType, for one, is a setting and not a secret
 _SECRET_KEY_ENDINGS = (
     "wepkey", "sharedkey", "communitystring", "bearertoken", "authtoken", "authorizationkey", "certificatekey",
+    "remindmelatertoken",
 )
 _SECRET_HEADER = re.compile(r"auth|token|secret|passw|cookie|api[-_]?key", re.IGNORECASE)
 

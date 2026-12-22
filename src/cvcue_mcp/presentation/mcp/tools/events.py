@@ -41,6 +41,7 @@ def register(tool: ToolRegistrar, events: EventService, wips: WipsService) -> No
         """
         Summarize events in a time window: totals by severity, category and type,
         the most frequent summaries, and the latest high-severity events.
+        truncated=true means only the newest 5000 events of the window were counted.
         """
         return ok(await events.summary(location_id, hours))
 

@@ -39,6 +39,11 @@ class ClientPool:
     def __len__(self) -> int:
         return len(self._entries)
 
+    @property
+    def in_use(self) -> int:
+        """Clients that requests are using right now."""
+        return len(self._leased)
+
     async def get(self, creds: CvcueCredentials, tag: str | None = None) -> CvcueClient:
         key = creds.fingerprint()
         async with self._lock:

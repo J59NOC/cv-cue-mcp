@@ -7,7 +7,7 @@ from cvcue_mcp.domain.safety.redaction import REDACTED, redact
 
 @pytest.mark.parametrize("key", [
     "wepKey", "sharedKey", "communityString", "bearerToken", "authorizationKey", "certificateKey",
-    "authToken", "pskPassphrase", "coaSecret", "password",
+    "authToken", "remindMeLaterToken", "pskPassphrase", "coaSecret", "password",
 ])
 def test_secret_fields_in_the_cvcue_spec_are_masked(key: str) -> None:
     assert redact([{"nested": {key: "s3cret"}}]) == [{"nested": {key: REDACTED}}]
