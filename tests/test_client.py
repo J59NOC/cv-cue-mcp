@@ -3,8 +3,8 @@ import json
 import httpx
 import pytest
 
-from cvcue_mcp.client import CvcueAPIError, CvcueAuthError, CvcueClient
-from cvcue_mcp.config import CvcueCredentials
+from cvcue_mcp.domain.tenancy.credentials import CvcueCredentials
+from cvcue_mcp.infrastructure.cvcue.client import CvcueAPIError, CvcueAuthError, CvcueClient
 
 BASE = "https://awm.example.com/wifi/api"
 
@@ -103,7 +103,7 @@ async def test_launchpad_discovery():
 
 
 async def test_post_not_retried_on_5xx_but_get_is(monkeypatch):
-    monkeypatch.setattr("cvcue_mcp.client._RETRY_BACKOFF", [0, 0, 0])
+    monkeypatch.setattr("cvcue_mcp.infrastructure.cvcue.client._RETRY_BACKOFF", [0, 0, 0])
     hits = {"GET": 0, "POST": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:

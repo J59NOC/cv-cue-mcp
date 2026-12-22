@@ -4,10 +4,13 @@ import httpx
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from cvcue_mcp.client import CvcueClient
-from cvcue_mcp.config import CvcueCredentials, ServerConfig
-from cvcue_mcp.server import create_server
-from cvcue_mcp.tools import _shared, locations
+from cvcue_mcp.application import paging
+from cvcue_mcp.bootstrap.local import create_server
+from cvcue_mcp.config.local import ServerConfig
+from cvcue_mcp.domain.network import locations, timestamps
+from cvcue_mcp.domain.network.mac import MacAddress
+from cvcue_mcp.domain.tenancy.credentials import CvcueCredentials
+from cvcue_mcp.infrastructure.cvcue.client import CvcueClient
 
 BASE = "https://awm.example.com/wifi/api"
 
@@ -67,10 +70,10 @@ def test_flatten_tree():
 
 
 def test_shared_helpers():
-    assert _shared.norm_mac("0011.7400.00aa") == "00:11:74:00:00:AA"
-    assert _shared.rows_of({"clientEvents": [1, 2]}) == [1, 2]
-    assert _shared.total_of({"totalCount": 9}, 0) == 9
-    assert _shared.iso(0) == 0
+    assert MacAddress.normalize("0011.7400.00aa") == "00:11:74:00:00:AA"
+    assert paging.rows_of({"clientEvents": [1, 2]}) == [1, 2]
+    assert paging.total_of({"totalCount": 9}, 0) == 9
+    assert timestamps.iso(0) == 0
 
 
 async def test_tool_count_and_names():
@@ -142,23 +145,20 @@ async def test_local_write_guard_and_file_notes(mock_client, monkeypatch, tmp_pa
     monkeypatch.setenv("CVCUE_NOTES_PATH", str(tmp_path / "notes.json"))
     mcp = create_server(ServerConfig(credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"),
                                      enable_writes=True))
-    try:
-        args = {"mac_addresses": ["00:11:74:00:00:01"], "confirm": True}
-        d = await call(mcp, "cvcue_reboot_aps", args)
-        assert d["message"].startswith("confirm_required")
-        d = await call(mcp, "cvcue_reboot_aps", {**args, "confirm_token": d["data"]["guard"]["confirm_token"]})
-        assert d["ok"] and d["data"]["rebooted"] == ["00:11:74:00:00:01"]
-        d = await call(mcp, "cvcue_save_endpoint_note",
-                       {"method": "get", "path": "/manageddevices/aps", "note": "active=true filters to online APs"})
-        assert d["ok"] and (tmp_path / "notes.json").exists()
-        d = await call(mcp, "cvcue_api_schema", {"path": "/manageddevices/aps"})
-        assert d["data"]["your_notes"][0]["note"].startswith("active=true")
-    finally:
-        _shared.GUARD = _shared._no_guard
+    args = {"mac_addresses": ["00:11:74:00:00:01"], "confirm": True}
+    d = await call(mcp, "cvcue_reboot_aps", args)
+    assert d["message"].startswith("confirm_required")
+    d = await call(mcp, "cvcue_reboot_aps", {**args, "confirm_token": d["data"]["guard"]["confirm_token"]})
+    assert d["ok"] and d["data"]["rebooted"] == ["00:11:74:00:00:01"]
+    d = await call(mcp, "cvcue_save_endpoint_note",
+                   {"method": "get", "path": "/manageddevices/aps", "note": "active=true filters to online APs"})
+    assert d["ok"] and (tmp_path / "notes.json").exists()
+    d = await call(mcp, "cvcue_api_schema", {"path": "/manageddevices/aps"})
+    assert d["data"]["your_notes"][0]["note"].startswith("active=true")
 
 
 def test_find_created_nested_under_non_root_parent():
-    from cvcue_mcp.tools.locations import find_created
+    from cvcue_mcp.domain.network.locations import find_created
 
     def lid(n):
         return {"type": "locallocationid", "id": n}
@@ -176,15 +176,15 @@ def test_find_created_nested_under_non_root_parent():
 
 
 def test_mac_helpers():
-    assert _shared.is_mac("aa-bb-cc-dd-ee-ff") and _shared.is_mac("AABB.CCDD.EEFF")
-    assert not _shared.is_mac("Building1AP2")         # 12 alphanumerics, not hex
-    assert _shared.require_mac("aabbccddeeff") == "AA:BB:CC:DD:EE:FF"
+    assert MacAddress.is_valid("aa-bb-cc-dd-ee-ff") and MacAddress.is_valid("AABB.CCDD.EEFF")
+    assert not MacAddress.is_valid("Building1AP2")         # 12 alphanumerics, not hex
+    assert MacAddress.parse("aabbccddeeff") == "AA:BB:CC:DD:EE:FF"
     with pytest.raises(ValueError):
-        _shared.require_mac("../../session")
+        MacAddress.parse("../../session")
 
 
 def test_rows_of_radios_key():
-    assert _shared.rows_of({"totalCount": 1, "managedWifiRadios": [{"radioId": 1}]}) == [{"radioId": 1}]
+    assert paging.rows_of({"totalCount": 1, "managedWifiRadios": [{"radioId": 1}]}) == [{"radioId": 1}]
 
 
 async def test_path_tools_reject_non_mac(mock_client):

@@ -65,7 +65,7 @@ def _run_hosted(args: argparse.Namespace) -> None:
     except ImportError:
         print("ERROR: hosted mode needs uvicorn: pip install 'cv-cue-mcp[http]'", file=sys.stderr)
         sys.exit(1)
-    from .hosted import build_app
+    from .bootstrap.hosted import build_app
 
     class _StripQuery(logging.Filter):
         """Keep OAuth codes and request ids out of access logs: log paths only."""
@@ -95,7 +95,7 @@ def main() -> None:
         _run_hosted(args)
         return
 
-    from .config import load_config
+    from .config.local import load_config
 
     cfg = load_config()
     logging.basicConfig(
@@ -109,7 +109,7 @@ def main() -> None:
         cfg.http_host = args.host or cfg.http_host
         cfg.http_port = args.port or cfg.http_port
 
-    from .server import create_server
+    from .bootstrap.local import create_server
 
     mcp = create_server(cfg)
 

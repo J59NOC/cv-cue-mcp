@@ -15,8 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from cvcue_mcp.hosted import HostedSettings, build_app  # noqa: E402
-from cvcue_mcp.web.store import Cipher  # noqa: E402
+from cvcue_mcp.bootstrap.hosted import build_app  # noqa: E402
+from cvcue_mcp.config.hosted import HostedSettings  # noqa: E402
+from cvcue_mcp.infrastructure.persistence.cipher import Cipher  # noqa: E402
 
 OUT = ROOT / "docs" / "src" / "content" / "docs" / "reference" / "tools.md"
 

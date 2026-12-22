@@ -9,10 +9,16 @@ import httpx
 import pytest
 from starlette.datastructures import Headers
 
-from cvcue_mcp.client import CvcueClient
-from cvcue_mcp.hosted import CredentialError, HostedSettings, build_app, check_base_url, parse_byok
-from cvcue_mcp.tools import _shared
-from cvcue_mcp.web.store import Cipher, Store
+from cvcue_mcp.bootstrap.hosted import build_app
+from cvcue_mcp.config.hosted import HostedSettings
+from cvcue_mcp.domain.safety import write_guard
+from cvcue_mcp.domain.safety.redaction import REDACTED
+from cvcue_mcp.domain.tenancy.credentials import CredentialError, check_base_url
+from cvcue_mcp.infrastructure.cvcue.client import CvcueClient
+from cvcue_mcp.infrastructure.persistence.cipher import Cipher
+from cvcue_mcp.infrastructure.persistence.database import Database
+from cvcue_mcp.infrastructure.persistence.repositories import SqliteConnections, SqliteUsers
+from cvcue_mcp.interfaces.web.byok import parse_byok
 
 BASE = "https://awm1.srv.wifi.arista.com/wifi/api"
 PUBLIC = "http://localhost:8080"
@@ -168,22 +174,22 @@ def test_base_url_allowlist(url):
 
 
 def test_store_encrypts_and_isolates():
-    st = Store(":memory:", Cipher(Cipher.generate_key()))
-    u1, u2 = st.upsert_user("g1", "a@x", None), st.upsert_user("g2", "b@x", None)
-    c = st.add_connection(u1.id, "HQ", "KID", "super-secret")
-    raw = st._q("SELECT key_value_enc FROM connections")[0][0]
+    db = Database(":memory:")
+    users, st = SqliteUsers(db), SqliteConnections(db, Cipher(Cipher.generate_key()))
+    u1, u2 = users.upsert("g1", "a@x", None), users.upsert("g2", "b@x", None)
+    c = st.add(u1.id, "HQ", "KID", "super-secret")
+    raw = db.query("SELECT key_value_enc FROM connections")[0][0]
     assert b"super-secret" not in raw
     assert st.key_value(c) == "super-secret"
-    assert st.get_connection(u2.id, c.id) is None             # other users can't see it
-    assert st.default_connection(u1.id).id == c.id
+    assert st.get(u2.id, c.id) is None             # other users can't see it
+    assert st.default(u1.id).id == c.id
 
 
 def test_wrong_master_key_cannot_decrypt():
-    path = ":memory:"
-    st = Store(path, Cipher(Cipher.generate_key()))
-    u = st.upsert_user("g", "a@x", None)
-    c = st.add_connection(u.id, "HQ", "KID", "secret")
-    st.cipher = Cipher(Cipher.generate_key())
+    db = Database(":memory:")
+    u = SqliteUsers(db).upsert("g", "a@x", None)
+    c = SqliteConnections(db, Cipher(Cipher.generate_key())).add(u.id, "HQ", "KID", "secret")
+    st = SqliteConnections(db, Cipher(Cipher.generate_key()))
     with pytest.raises(Exception):
         st.key_value(c)
 
@@ -203,6 +209,25 @@ async def test_public_pages_and_metadata():
         r = await h.http.post("/mcp", json={}, headers=MCP_HEADERS)
         assert r.status_code == 401 and "resource_metadata" in r.headers["www-authenticate"]
         assert (await h.http.get("/dashboard")).status_code == 303          # needs sign-in
+
+
+async def test_google_sign_in(httpx_mock):
+    httpx_mock.add_response(method="POST", url="https://oauth2.googleapis.com/token", json={"access_token": "g-at"})
+    httpx_mock.add_response(url="https://openidconnect.googleapis.com/v1/userinfo",
+                            match_headers={"Authorization": "Bearer g-at"},
+                            json={"sub": "1", "email": "ada@example.com", "email_verified": True, "name": "Ada"})
+    async with Hosted(settings(google_client_id="gid", google_client_secret="gsec")) as h:
+        r = await h.http.get("/auth/google", params={"agree": "1", "next": "/dashboard?x=1"})
+        url = urlsplit(r.headers["location"])
+        q = {k: v[0] for k, v in parse_qs(url.query).items()}
+        assert url.netloc == "accounts.google.com" and q["client_id"] == "gid" and q["response_type"] == "code"
+        assert q["redirect_uri"] == f"{PUBLIC}/auth/google/callback" and q["scope"] == "openid email profile"
+        r = await h.http.get("/auth/google/callback", params={"state": q["state"], "code": "the-code"})
+        assert r.status_code == 303 and r.headers["location"] == "/dashboard?x=1"
+        sent = parse_qs(httpx_mock.get_requests()[0].content.decode())
+        assert sent == {"code": ["the-code"], "client_id": ["gid"], "client_secret": ["gsec"],
+                        "redirect_uri": [q["redirect_uri"]], "grant_type": ["authorization_code"]}
+        assert "ada@example.com" in (await h.http.get("/dashboard")).text
 
 
 async def test_dashboard_requires_csrf():
@@ -312,13 +337,12 @@ async def test_byok_still_works():
 
 
 async def test_redaction_size_cap_and_writes_byok(monkeypatch):
-    from cvcue_mcp.tools import execute
-    monkeypatch.setattr(execute, "MAX_RESPONSE_CHARS", 10_000)
+    monkeypatch.setenv("CVCUE_MAX_RESPONSE_CHARS", "10000")
     async with Hosted(settings(allow_writes=True)) as h:
         hb = {"X-CVCUE-Base-URL": BASE}
         d = await h.call("cvcue_api_execute", {"method": "GET", "path": "/ssid"}, auth="K:v", **hb)
-        assert d["data"]["pskPassphrase"] == _shared.REDACTED and d["data"]["radiusSettingsPasswordOption"] == 0
-        assert d["data"]["nested"][0]["authPrimaryRadiusSecret"] == _shared.REDACTED
+        assert d["data"]["pskPassphrase"] == REDACTED and d["data"]["radiusSettingsPasswordOption"] == 0
+        assert d["data"]["nested"][0]["authPrimaryRadiusSecret"] == REDACTED
         d = await h.call("cvcue_api_execute", {"method": "PUT", "path": "/ssid", "body": d["data"]}, auth="K:v",
                          **hb, **{"X-CVCUE-Enable-Writes": "true"})
         assert not d["ok"] and "placeholder" in d["message"]
@@ -379,8 +403,8 @@ async def test_write_guard_expiry(monkeypatch):
         d = await h.call("cvcue_reboot_aps", reboot, auth="K:v", **hb)
         g = d["data"]["guard"]
         assert g["request"]["aps"] == ["AA:BB:CC:DD:EE:FF"] and g["target"] == "raw API key K"
-        real = _shared.time.time
-        monkeypatch.setattr(_shared.time, "time", lambda: real() + _shared.GUARD_TTL + 5)
+        real = write_guard.time.time
+        monkeypatch.setattr(write_guard.time, "time", lambda: real() + write_guard.GUARD_TTL + 5)
         d = await h.call("cvcue_reboot_aps", {"mac_addresses": ["aa-bb-cc-dd-ee-ff"], "confirm": True,
                                               "confirm_token": g["confirm_token"]}, auth="K:v", **hb)
         assert not d["ok"] and "expired" in d["message"]
@@ -463,18 +487,19 @@ def test_cipher_per_record_keys_and_v1_upgrade():
     assert a[0] == 2 and a[1:17] != b[1:17] and c.decrypt(a, "u:c") == "same"
     with pytest.raises(Exception):
         c.decrypt(a, "u:other")
-    store = Store(":memory:", c)
-    u = store.upsert_user("g1", "a@example.com", None)
-    conn = store.add_connection(u.id, "HQ", "K", "secret-v")
+    db = Database(":memory:")
+    store = SqliteConnections(db, c)
+    u = SqliteUsers(db).upsert("g1", "a@example.com", None)
+    conn = store.add(u.id, "HQ", "K", "secret-v")
     # simulate a v1 record (encrypted directly with the master key)
     import os as _os
 
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     nonce = _os.urandom(12)
     v1 = nonce + AESGCM(base64.urlsafe_b64decode(key + "=")).encrypt(nonce, b"secret-v", f"{u.id}:{conn.id}".encode())
-    store._x("UPDATE connections SET key_value_enc = ? WHERE id = ?", (v1, conn.id))
+    db.execute("UPDATE connections SET key_value_enc = ? WHERE id = ?", (v1, conn.id))
     assert store.key_value(conn) == "secret-v"
     assert store.upgrade_encryption() == 1 and store.upgrade_encryption() == 0
-    blob = store._q("SELECT key_value_enc FROM connections")[0]["key_value_enc"]
+    blob = db.query("SELECT key_value_enc FROM connections")[0]["key_value_enc"]
     assert blob[0] == 2 and store.key_value(conn) == "secret-v"
     assert conn.write_guard is True

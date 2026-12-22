@@ -1,6 +1,7 @@
 import pytest
 
-from cvcue_mcp import config
+from cvcue_mcp.config import local as config
+from cvcue_mcp.infrastructure.cvcue.client import session_body
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +23,7 @@ def test_env_api_key(monkeypatch):
     c = cfg.credentials
     assert c.base_url == "https://x.example.com/wifi/api"
     assert c.auth_type == "apikeycredentials"
-    assert c.session_body()["keyId"] == "KEY-1"
+    assert session_body(c)["keyId"] == "KEY-1"
     assert cfg.enable_writes is False
     assert cfg.openapi_spec_path.endswith("cvcue_openapi.json")
 
@@ -40,7 +41,7 @@ def test_password_requires_base_url(monkeypatch):
         config.load_config()
     monkeypatch.setenv("CVCUE_BASE_URL", "https://onprem/wifi/api")
     c = config.load_config().credentials
-    assert c.session_body()["type"] == "usernamepasswordcredentials"
+    assert session_body(c)["type"] == "usernamepasswordcredentials"
 
 
 def test_dotenv_file(tmp_path, monkeypatch):
