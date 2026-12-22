@@ -65,6 +65,8 @@ Also new:
   requests from other machines.
 - `.env` files with non-ASCII text load on Windows.
 - If Launchpad refuses the documented spelling of the login type, the previous one is tried once.
+- A write or login that CV-CUE redirects is reported as an error. It used to be followed as a GET, so a
+  change that was never made could be reported as done. Reads still follow redirects.
 - A CV-CUE outage during login is no longer treated as a rejected key, so the next call logs in again
   on the same client.
 - The login session's ID (`sessionId` in `GET /session`) is masked. Paging and test session IDs are not.

@@ -7,6 +7,7 @@ cookie that must accompany every later request. This client:
   - Keeps the session cookie in the httpx cookie jar
   - Re-authenticates once on HTTP 401 (session expired / idle timeout)
   - Retries 429 / 5xx / network errors with backoff
+  - Follows redirects for GET only: a redirected POST can turn into a GET that changes nothing
   - Sends the optional `Version` header (module API version) when asked
   - Adds the CID query parameter for multi-customer API keys
   - Discovers the CV-CUE server URL from Launchpad when CVCUE_BASE_URL is unset (API keys)
@@ -111,7 +112,6 @@ class CvcueClient:
     async def __aenter__(self) -> Self:
         self._http = httpx.AsyncClient(
             timeout=_REQUEST_TIMEOUT,
-            follow_redirects=True,
             verify=self._creds.verify_ssl,
             # Some endpoints only offer CSV or plain text, so accept those too when there is no JSON
             headers={"Accept": "application/json, */*;q=0.5", "User-Agent": "cv-cue-mcp"},
@@ -215,6 +215,11 @@ class CvcueClient:
                 f"Cannot reach CV-CUE at {self._base_url}: {exc}. "
                 "Check CVCUE_BASE_URL (CV-CUE → System → Advanced Settings → Base URLs for APIs).",
             ) from exc
+        if resp.has_redirect_location:         # says nothing about the key; a discovered URL is looked up again
+            raise GatewayUnavailableError(
+                f"Login to CV-CUE at {self._base_url} was redirected to {_redirect_target(resp)}. "
+                "Check CVCUE_BASE_URL.", status=resp.status_code,
+            )
         if resp.status_code in _REJECTED:
             raise GatewayAuthError(
                 f"CV-CUE rejected the {self._creds.auth_type} credentials "
@@ -269,7 +274,8 @@ class CvcueClient:
             may_retry = attempt < _MAX_RETRIES - 1
             gen = self._session_gen
             try:
-                resp = await http.request(method, self._url(path), params=query, json=json, headers=headers)
+                resp = await http.request(method, self._url(path), params=query, json=json, headers=headers,
+                                          follow_redirects=method.upper() == "GET")
             except httpx.RequestError as exc:
                 log.warning("Request error (attempt %d): %s", attempt + 1, exc)
                 unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
@@ -307,6 +313,11 @@ class CvcueClient:
 
 def _decode(resp: httpx.Response, method: str, path: str) -> Any:
     """The JSON (or text) body, or GatewayError for a failed request."""
+    if resp.has_redirect_location:
+        raise GatewayError(
+            f"CV-CUE redirected {method} {path} to {_redirect_target(resp)} (HTTP {resp.status_code}), which isn't "
+            "followed for writes. It may still have been carried out: check before trying again.",
+            status=resp.status_code)
     if not resp.is_success:
         raise GatewayError(f"CV-CUE answered {method} {path} with HTTP {resp.status_code}",
                            status=resp.status_code, details=_error_body(resp))
@@ -318,6 +329,11 @@ def _decode(resp: httpx.Response, method: str, path: str) -> Any:
         return resp.json()
     except ValueError:
         return _binary_note(resp) if _is_binary(resp) else resp.text
+
+
+def _redirect_target(resp: httpx.Response) -> str:
+    """Where a redirect points, without the query string: it can carry a token."""
+    return str(resp.url.join(resp.headers["Location"]).copy_with(query=None, fragment=None, userinfo=b""))
 
 
 def _error_body(resp: httpx.Response) -> Any:

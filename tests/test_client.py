@@ -125,6 +125,47 @@ async def test_post_not_retried_on_5xx_but_get_is(monkeypatch: pytest.MonkeyPatc
     assert hits == {"POST": 1, "GET": 3}
 
 
+def redirecting(redirected: str, status: int, calls: list[tuple[str, str]]) -> httpx.MockTransport:
+    """CV-CUE redirecting one path to an HTML sign-in page."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path))
+        if request.url.path == "/login":
+            return httpx.Response(200, text="<html>Sign in</html>")
+        if request.url.path.endswith(redirected):
+            return httpx.Response(status, headers={"Location": "/login?ticket=s3cret"})
+        return httpx.Response(200, json={"ok": True})
+    return httpx.MockTransport(handler)
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+async def test_a_redirected_write_is_an_error(method: str, status: int) -> None:
+    calls = []
+    async with CvcueClient(creds(), transport=redirecting("/reboot", status, calls)) as c:
+        with pytest.raises(GatewayError, match="check before trying again") as ei:
+            await c.request(method, "/reboot", json={})
+        assert ei.value.status == status
+        assert "https://awm.example.com/login" in str(ei.value)
+        assert "s3cret" not in str(ei.value)
+    assert calls.count((method, "/wifi/api/reboot")) == 1
+    assert ("GET", "/login") not in calls
+
+
+async def test_a_redirected_read_is_still_followed() -> None:
+    async with CvcueClient(creds(), transport=redirecting("/moved", 302, [])) as c:
+        assert await c.get("/moved") == "<html>Sign in</html>"
+
+
+async def test_a_redirected_login_is_not_a_session() -> None:
+    calls = []
+    async with CvcueClient(creds(), transport=redirecting("/session", 302, calls)) as c:
+        with pytest.raises(GatewayUnavailableError, match="redirected"):
+            await c.get("/x")
+        assert not c.logged_in
+        assert not c.auth_failed
+    assert calls == [("POST", "/wifi/api/session")]
+
+
 async def test_concurrent_401s_trigger_one_relogin() -> None:
     """Parallel requests that all hit an expired session share a single re-login."""
     state = {"logins": 0, "valid": None}
