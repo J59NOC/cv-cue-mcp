@@ -18,8 +18,8 @@ from ..config.local import ServerConfig
 from ..domain.safety.write_guard import WriteGuard
 from ..infrastructure.cvcue.client import CvcueClient
 from ..infrastructure.persistence.file_notes import FileNotes
-from ..interfaces.mcp.instructions import INSTRUCTIONS
-from ..interfaces.mcp.registry import ToolDependencies, register_all
+from ..presentation.mcp.instructions import INSTRUCTIONS
+from ..presentation.mcp.registry import ToolDependencies, register_all
 from .tooling import common_tool_settings
 
 log = logging.getLogger(__name__)

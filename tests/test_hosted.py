@@ -24,7 +24,7 @@ from cvcue_mcp.infrastructure.cvcue.client import CvcueClient
 from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 from cvcue_mcp.infrastructure.persistence.database import Database
 from cvcue_mcp.infrastructure.persistence.repositories import SqliteConnections, SqliteUsers
-from cvcue_mcp.interfaces.web.byok import parse_byok
+from cvcue_mcp.presentation.web.byok import parse_byok
 
 BASE = "https://awm1.srv.wifi.arista.com/wifi/api"
 PUBLIC = "http://localhost:8080"

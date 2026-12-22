@@ -14,7 +14,7 @@ ALLOWED = {
     "application": {"domain"},
     "config": {"domain"},
     "infrastructure": {"domain", "application", "config"},
-    "interfaces": {"domain", "application", "config"},
+    "presentation": {"domain", "application", "config"},
 }
 FRAMEWORKS = {"mcp", "httpx", "starlette", "pydantic", "cryptography", "sqlite3", "uvicorn", "itsdangerous"}
 

@@ -59,12 +59,12 @@ from ..infrastructure.google import GoogleSignIn
 from ..infrastructure.persistence.cipher import Cipher
 from ..infrastructure.persistence.database import Database
 from ..infrastructure.persistence.repositories import SqliteConnections, SqliteNotes, SqliteOAuth, SqliteUsers
-from ..interfaces.mcp.instructions import HOSTED_NOTE, INSTRUCTIONS
-from ..interfaces.mcp.registry import ToolDependencies, register_all
-from ..interfaces.mcp.tools import connections as connection_tools
-from ..interfaces.web.middleware import CredentialMiddleware, RegistrationRateLimit
-from ..interfaces.web.oauth import SCOPE, CvcueOAuthProvider
-from ..interfaces.web.routes import WebDependencies, build_routes
+from ..presentation.mcp.instructions import HOSTED_NOTE, INSTRUCTIONS
+from ..presentation.mcp.registry import ToolDependencies, register_all
+from ..presentation.mcp.tools import connections as connection_tools
+from ..presentation.web.middleware import CredentialMiddleware, RegistrationRateLimit
+from ..presentation.web.oauth import SCOPE, CvcueOAuthProvider
+from ..presentation.web.routes import WebDependencies, build_routes
 from .tooling import common_tool_settings
 
 log = logging.getLogger(__name__)

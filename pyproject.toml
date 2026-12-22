@@ -86,4 +86,4 @@ pythonpath = ["src"]
 "scripts/*.py" = ["T201", "INP001"]                        # command-line output; not a package
 "scripts/gen_tool_docs.py" = ["E402"]                      # must put src/ on sys.path before importing it
 "src/cvcue_mcp/__main__.py" = ["PLC0415"]                  # optional dependencies load only in the mode that needs them
-"src/cvcue_mcp/interfaces/web/pages.py" = ["E501"]         # HTML and CSS templates
+"src/cvcue_mcp/presentation/web/pages.py" = ["E501"]         # HTML and CSS templates

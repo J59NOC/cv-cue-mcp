@@ -14,11 +14,13 @@ Layered (DDD style); dependencies only point inwards, and `tests/test_architectu
   `catalog/` (API spec, caveats, notes), `safety/` (redaction, write guard), `tenancy/` (credentials, accounts).
 - `application/`: one service per area, using the ports in `ports.py`. Every write goes through `WriteGate`.
 - `infrastructure/`: adapters for CV-CUE, SQLite, files and Google.
-- `interfaces/`: `mcp/` (thin tools, prompts) and `web/` (browser routes, OAuth, middleware).
-- `config/`: settings from the environment. `bootstrap/`: wires it all together (`local.py`, `hosted.py`).
+- `presentation/`: `mcp/` (thin tools, prompts) and `web/` (browser routes, OAuth, middleware).
+
+Outside the four layers: `config/` (settings from the environment) and `bootstrap/` (wires it all
+together: `local.py`, `hosted.py`).
 
 CV-CUE records stay plain dicts so unknown fields survive; domain classes wrap them.
-New tool: domain rule if any → service method → thin function in `interfaces/mcp/tools/` → `registry.py`.
+New tool: domain rule if any → service method → thin function in `presentation/mcp/tools/` → `registry.py`.
 
 ## Linting
 
