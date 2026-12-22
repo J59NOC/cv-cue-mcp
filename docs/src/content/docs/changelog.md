@@ -64,6 +64,8 @@ Also new:
 - Local HTTP: closing one MCP session no longer breaks the others, and `--host 0.0.0.0` accepts
   requests from other machines.
 - `.env` files with non-ASCII text load on Windows.
+- Hosted: an authorization code or refresh token works once even if two requests use it at the same
+  moment, and forms are refused when the browser session has no form token yet.
 - If Launchpad refuses the documented spelling of the login type, the previous one is tried once.
 - A CV-CUE outage during login is no longer treated as a rejected key, so the next call logs in again
   on the same client.

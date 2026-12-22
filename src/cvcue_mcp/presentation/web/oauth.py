@@ -114,7 +114,9 @@ class CvcueOAuthProvider:
     async def exchange_authorization_code(
         self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode,
     ) -> OAuthToken:
-        await asyncio.to_thread(self.store.delete_code, authorization_code.code)   # single use
+        # Single use: of two simultaneous requests, only the one that deletes the code gets tokens
+        if not await asyncio.to_thread(self.store.delete_code, authorization_code.code):
+            raise TokenError("invalid_grant", "Authorization code was already used")
         if not authorization_code.subject:
             raise TokenError("invalid_grant", "Authorization code has no user")
         return await self._issue(client.client_id, authorization_code.subject,
@@ -152,7 +154,8 @@ class CvcueOAuthProvider:
     async def exchange_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: PairedRefreshToken, scopes: list[str],
     ) -> OAuthToken:
-        await asyncio.to_thread(self.store.revoke_pair, refresh_token.pair_id)     # rotate
+        if not await asyncio.to_thread(self.store.revoke_pair, refresh_token.pair_id):     # rotate
+            raise TokenError("invalid_grant", "Refresh token was already used")
         if not refresh_token.subject:
             raise TokenError("invalid_grant", "Refresh token has no user")
         return await self._issue(client.client_id, refresh_token.subject,

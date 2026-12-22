@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import time
 from functools import partial
 from typing import Any, Self
 from urllib.parse import parse_qs, urlsplit
@@ -13,6 +14,8 @@ import httpx
 import pytest
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from mcp.server.auth.provider import TokenError
+from mcp.shared.auth import OAuthClientInformationFull
 from mcp.types import CallToolResult
 from pytest_httpx import HTTPXMock
 from starlette.datastructures import Headers
@@ -29,6 +32,7 @@ from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 from cvcue_mcp.infrastructure.persistence.database import Database
 from cvcue_mcp.infrastructure.persistence.repositories import SqliteConnections, SqliteUsers
 from cvcue_mcp.presentation.web.byok import parse_byok
+from cvcue_mcp.presentation.web.oauth import CvcueOAuthProvider
 
 from .test_tools import result_of
 
@@ -253,6 +257,43 @@ async def test_dashboard_requires_csrf() -> None:
         page = (await h.http.get("/dashboard")).text
         assert "session expired" in page.lower()
         assert "No connections yet" in page
+
+
+@pytest.mark.parametrize("token", ["-", "", "é"])
+async def test_csrf_fails_before_a_token_is_issued(token: str) -> None:
+    async with Hosted(settings()) as h:
+        await h.http.post("/auth/dev", data={"email": "ada@example.com", "next": "/faq"})
+        r = await h.http.post("/account/delete", data={"csrf": token})
+        assert r.status_code == 303
+        assert len(h.app.state.db.query("SELECT 1 FROM users")) == 1
+
+
+async def test_google_callback_with_a_strange_state_is_refused() -> None:
+    async with Hosted(settings(google_client_id="gid", google_client_secret="gs")) as h:
+        await h.http.get("/auth/google", params={"agree": "1"})
+        r = await h.http.get("/auth/google/callback", params={"state": "é", "code": "c"})
+        assert r.status_code == 303
+        assert "expired" in r.headers["location"]
+
+
+async def test_codes_and_refresh_tokens_work_once_even_when_used_at_the_same_time() -> None:
+    client = OAuthClientInformationFull(client_id="c", redirect_uris=["https://claude.ai/cb"])
+    async with Hosted(settings()) as h:
+        await h.dev_login()
+        store = h.app.state.oauth
+        provider = CvcueOAuthProvider(store, PUBLIC)
+        store.save_code("code", {
+            "client_id": "c", "user_id": h.app.state.db.query("SELECT id FROM users")[0]["id"], "scopes": ["cvcue"],
+            "code_challenge": "x", "redirect_uri": "https://claude.ai/cb", "redirect_uri_provided_explicitly": True,
+            "expires_at": time.time() + 60})
+        codes = [await provider.load_authorization_code(client, "code") for _ in range(2)]
+        results = await asyncio.gather(*(provider.exchange_authorization_code(client, c) for c in codes),
+                                       return_exceptions=True)
+        [issued] = [r for r in results if not isinstance(r, TokenError)]
+        tokens = [await provider.load_refresh_token(client, issued.refresh_token) for _ in range(2)]
+        results = await asyncio.gather(*(provider.exchange_refresh_token(client, t, []) for t in tokens),
+                                       return_exceptions=True)
+        assert sorted(isinstance(r, TokenError) for r in results) == [False, True]
 
 
 async def test_full_oauth_flow_and_tools() -> None:

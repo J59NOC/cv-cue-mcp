@@ -219,8 +219,8 @@ class SqliteOAuth:
                               (token_hash(code), time.time()))
         return json.loads(rows[0]["data_json"]) if rows else None
 
-    def delete_code(self, code: str) -> None:
-        self._db.execute("DELETE FROM oauth_codes WHERE code_hash = ?", (token_hash(code),))
+    def delete_code(self, code: str) -> bool:
+        return self._db.execute("DELETE FROM oauth_codes WHERE code_hash = ?", (token_hash(code),)) > 0
 
     def save_token(self, token: str, kind: str, *, client_id: str, user_id: str, scopes: list[str],
                    resource: str | None, expires_at: float | None, pair_id: str) -> None:
@@ -236,8 +236,8 @@ class SqliteOAuth:
         )
         return rows[0] if rows else None
 
-    def revoke_pair(self, pair_id: str) -> None:
-        self._db.execute("DELETE FROM oauth_tokens WHERE pair_id = ?", (pair_id,))
+    def revoke_pair(self, pair_id: str) -> bool:
+        return self._db.execute("DELETE FROM oauth_tokens WHERE pair_id = ?", (pair_id,)) > 0
 
     def revoke_user_tokens(self, user_id: str) -> int:
         return self._db.execute("DELETE FROM oauth_tokens WHERE user_id = ?", (user_id,))
