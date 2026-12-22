@@ -273,14 +273,17 @@ class WebRoutes:
 
     async def delete_account(self, request: Request) -> Response:
         user = await self.current_user(request)
-        if user:
-            try:
-                await _check_csrf(request)
-            except PermissionError as exc:
-                flash(request, "err", str(exc))
-                return RedirectResponse("/dashboard", 303)
-            await self.connections.delete_account(user.id)
-            request.session.clear()
+        if not user:
+            return html(pages.message(
+                "You're signed out", "Your session expired, so nothing was deleted. Sign in and try again.",
+                "/", "Sign in"), 400)
+        try:
+            await _check_csrf(request)
+        except PermissionError as exc:
+            flash(request, "err", str(exc))
+            return RedirectResponse("/dashboard", 303)
+        await self.connections.delete_account(user.id)
+        request.session.clear()
         return html(pages.message(
             "Account deleted", "Your account, stored keys and app approvals are gone.", "/", "Home"))
 

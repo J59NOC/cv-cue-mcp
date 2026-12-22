@@ -64,6 +64,8 @@ Also new:
   the service that matches `CVCUE_CID`.
 - Hosted: a request no longer fails when its CV-CUE session is evicted midway, and one stored key
   that can't be decrypted no longer stops the server from starting.
+- Hosted: **Delete my account** no longer says the account is deleted when your session had expired and
+  nothing was.
 - Local HTTP: closing one MCP session no longer breaks the others, and `--host 0.0.0.0` accepts
   requests from other machines.
 - `.env` files with non-ASCII text load on Windows.

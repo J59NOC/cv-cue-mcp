@@ -341,6 +341,20 @@ async def test_delete_account_revokes_everything() -> None:
         assert r.status_code == 401
 
 
+async def test_delete_account_when_signed_out_says_nothing_was_deleted() -> None:
+    async with Hosted(settings()) as h:
+        await h.dev_login()
+        await h.add_connection()
+        page = (await h.http.get("/dashboard")).text
+        h.http.cookies.clear()                    # the session expired with the dashboard still open
+        r = await h.http.post("/account/delete", data={"csrf": h.csrf(page)})
+        assert r.status_code == 400
+        assert "Account deleted" not in r.text
+        assert "nothing was deleted" in r.text
+        await h.dev_login()
+        assert "HQ" in (await h.http.get("/dashboard")).text
+
+
 # --- bring your own key -------------------------------------------------------
 
 async def test_byok_still_works() -> None:
