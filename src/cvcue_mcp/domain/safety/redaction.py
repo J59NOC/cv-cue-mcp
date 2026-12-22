@@ -7,24 +7,45 @@ CVCUE_REDACT_SECRETS=false.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 REDACTED = "***REDACTED***"
 _SECRET_KEY_PARTS = (
     "passphrase", "password", "secret", "keyvalue", "privatekey", "presharedkey", "wpakey", "grekey",
 )
+# Matched at the end only: wepKeyType, for one, is a setting and not a secret
+_SECRET_KEY_ENDINGS = (
+    "wepkey", "sharedkey", "communitystring", "bearertoken", "authtoken", "authorizationkey", "certificatekey",
+)
+_SECRET_HEADER = re.compile(r"auth|token|secret|passw|cookie|api[-_]?key", re.IGNORECASE)
 
 
 def is_secret_key(key: str) -> bool:
     k = key.lower().replace("_", "")
-    return any(part in k for part in _SECRET_KEY_PARTS)
+    return k.endswith(_SECRET_KEY_ENDINGS) or any(part in k for part in _SECRET_KEY_PARTS)
+
+
+def _mask(value: Any) -> Any:
+    """Mask a secret's non-empty strings; other types under such keys are settings (passwordLength...)."""
+    if isinstance(value, str):
+        return REDACTED if value else value
+    if isinstance(value, list):
+        return [_mask(v) for v in value]
+    return redact(value)
+
+
+def _is_secret_header(record: dict) -> bool:
+    """Webhook headers and query parameters: {"key": "Authorization", "values": ["Bearer ..."]}."""
+    return isinstance(record.get("values"), list) and bool(_SECRET_HEADER.search(str(record.get("key", ""))))
 
 
 def redact(data: Any) -> Any:
-    """Recursively replace non-empty string values of secret-looking keys."""
+    """Recursively replace the string values of secret-looking keys."""
     if isinstance(data, dict):
+        secret_header = _is_secret_header(data)
         return {
-            k: REDACTED if isinstance(v, str) and v and is_secret_key(str(k)) else redact(v)
+            k: _mask(v) if is_secret_key(str(k)) or (secret_header and k == "values") else redact(v)
             for k, v in data.items()
         }
     if isinstance(data, list):

@@ -263,3 +263,13 @@ async def test_client_health_excludes_overheard_devices(monkeypatch: pytest.Monk
     assert data["detected_by_group"] == {"EXTERNAL": 1}
     assert data["by_ssid"] == {"Corp": 1}
     assert data["by_signal"] == {"excellent (>= -60 dBm)": 1}
+
+
+@pytest.mark.usefixtures("mock_client")
+@pytest.mark.parametrize("path", ["/things?ids=5", "/things#x"])
+async def test_execute_rejects_a_query_string_in_the_path(path: str) -> None:
+    mcp = create_server(ServerConfig(
+        credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"), enable_writes=True))
+    d = await call(mcp, "cvcue_api_execute", {"method": "DELETE", "path": path})
+    assert not d["ok"]
+    assert "query_params" in d["message"]
