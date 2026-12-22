@@ -1,6 +1,6 @@
 """Troubleshooting and network health tools."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -23,6 +23,33 @@ def register(tool: ToolRegistrar, troubleshooting: TroubleshootingService) -> No
         infrastructure health — the CV-CUE "Network Health" dashboard.
         """
         return ok(await troubleshooting.network_health(location_id, hours, ssid))
+
+    @tool
+    async def cvcue_application_health(
+        location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
+        hours: Annotated[float, Field(description="Look-back window in hours (default 24)")] = 24,
+        ssid: Annotated[str | None, Field(description="Limit to one SSID")] = None,
+        category: Annotated[Literal["ANY", "VOIP", "TCP"], Field(description="Kind of application")] = "ANY",
+    ) -> dict:
+        """
+        Users' experience of each monitored application (Teams, Zoom, web...): time with
+        good and bad experience, average percentage of bad time and client count, worst first.
+        """
+        return ok(await troubleshooting.application_health(location_id, hours, ssid=ssid, category=category))
+
+    @tool
+    async def cvcue_connectivity_tests(
+        location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
+        hours: Annotated[float, Field(description="Look-back window in hours (default 24)")] = 24,
+        limit: Annotated[int, Field(description="Max tests listed (default 50, max 200)")] = 50,
+    ) -> dict:
+        """
+        Results of client connectivity tests, where an AP acts as a client of another AP:
+        totals by result, failures by SSID, and the newest tests with their measurements
+        (AAA/DHCP/DNS/gateway latency, VoIP quality, throughput). Reads past results only;
+        it doesn't start a test. truncated=true means some tests in the window may be missing.
+        """
+        return ok(await troubleshooting.connectivity_tests(location_id, hours, limit))
 
     @tool
     async def cvcue_client_events(

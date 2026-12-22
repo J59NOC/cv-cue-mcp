@@ -1,6 +1,6 @@
 ---
 title: Curated tools and API discovery
-description: Why CV-CUE MCP exposes 38 tools instead of 602, and how Claude finds and calls any CV-CUE endpoint.
+description: Why CV-CUE MCP exposes 41 tools instead of 602, and how Claude finds and calls any CV-CUE endpoint.
 ---
 
 The CV-CUE REST API has **602 operations across 24 modules**. Exposing one MCP tool per
@@ -11,7 +11,7 @@ CV-CUE MCP splits the work in two.
 
 ## Curated tools for everyday questions
 
-30 tools cover what people ask most: APs, clients, SSIDs, locations, events, WIPS and
+33 tools cover what people ask most: APs, clients, SSIDs, locations, events, WIPS and
 troubleshooting. They do more than pass through one API call:
 
 - **Rollups.** `cvcue_ap_health_summary` pages through every AP and returns counts by model,
@@ -65,6 +65,13 @@ in `~/.cvcue-mcp/notes.json`.
   can't overwrite a real passphrase with the mask.
 - Responses over 100,000 characters are refused with a preview of their shape and tips to
   narrow the request (`fields=[…]`, paging, `locationid`, `modelspecific=false`).
+
+- Endpoints that take a file upload (imports, certificates, licences, floor-plan images) aren't
+  supported and are refused before anything is sent. Binary downloads such as backups are described
+  by type and size instead of shown. CSV and plain-text responses come back as text.
+
+`cvcue_api_search` and `cvcue_api_schema` mark these with `limitation`, and endpoints Arista is
+retiring with `deprecated`.
 
 ## The response envelope
 

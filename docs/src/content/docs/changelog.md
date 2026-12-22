@@ -8,6 +8,17 @@ description: Changes to CV-CUE MCP.
 - CV-CUE MCP now needs Python 3.14 or later. To update a local install, recreate its virtual
   environment with Python 3.14.
 
+### New tools and wider API coverage
+
+- `cvcue_application_health` shows how well applications work for clients, worst first.
+- `cvcue_connectivity_tests` summarises past client connectivity tests with their measurements.
+- `cvcue_audit_log` shows who signed in to CV-CUE and what they changed.
+- `cvcue_api_search` and `cvcue_api_schema` mark endpoints Arista has deprecated, and those that
+  `cvcue_api_execute` can't fully serve.
+- `cvcue_api_execute` can call endpoints that only return CSV or plain text. File uploads are refused
+  with an explanation, and binary downloads are described instead of returned as garbled text.
+- Client records no longer include `smartDeviceTypeName`, which Arista deprecated. Use `osType`.
+
 ### Bug fixes and API refresh
 
 - The bundled CV-CUE API spec now matches Arista's current release: 602 operations across 24

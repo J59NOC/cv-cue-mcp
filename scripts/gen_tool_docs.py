@@ -21,7 +21,7 @@ from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 OUT = ROOT / "docs" / "src" / "content" / "docs" / "reference" / "tools.md"
 
 GROUPS = [
-    ("Session and system", ["cvcue_session_info", "cvcue_server_info"]),
+    ("Session and system", ["cvcue_session_info", "cvcue_server_info", "cvcue_audit_log"]),
     ("Connections (hosted, signed-in users)", ["cvcue_list_connections", "cvcue_use_connection"]),
     ("Locations", ["cvcue_list_locations", "cvcue_get_location", "cvcue_create_location", "cvcue_delete_location"]),
     ("Access points", ["cvcue_list_aps", "cvcue_get_ap", "cvcue_ap_health_summary", "cvcue_list_radios",
@@ -31,7 +31,8 @@ GROUPS = [
     ("SSIDs", ["cvcue_list_ssids", "cvcue_get_ssid", "cvcue_ssid_usage", "cvcue_delete_ssid"]),
     ("Events and WIPS", ["cvcue_query_events", "cvcue_event_summary", "cvcue_list_rogue_aps",
                          "cvcue_rogue_ap_summary"]),
-    ("Troubleshooting", ["cvcue_network_health", "cvcue_client_events", "cvcue_device_logs",
+    ("Troubleshooting", ["cvcue_network_health", "cvcue_application_health", "cvcue_connectivity_tests",
+                         "cvcue_client_events", "cvcue_device_logs",
                          "cvcue_troubleshoot_client"]),
     ("Wired", ["cvcue_list_switches", "cvcue_list_wired_clients"]),
     ("Full API discovery", ["cvcue_api_modules", "cvcue_api_search", "cvcue_api_schema", "cvcue_api_execute"]),

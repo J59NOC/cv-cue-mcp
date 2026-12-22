@@ -36,6 +36,7 @@ _BAD_LOGIN = (*_REJECTED, HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTIT
 _LAUNCHPAD_TYPES = ("apiKeyCredentials", "apikeycredentials")
 _WIRELESS_MANAGER = 2     # Launchpad service_type_id of CV-CUE (3 = Guest Manager)
 _RETRY_BACKOFF = [1.0, 2.0, 4.0]
+_BINARY_TYPES = ("application/zip", "application/octet-stream", "application/pdf", "image/")
 _SESSION_TIMEOUT = 3600   # idle timeout requested at login (seconds)
 
 
@@ -127,7 +128,8 @@ class CvcueClient:
             timeout=_REQUEST_TIMEOUT,
             follow_redirects=True,
             verify=self._creds.verify_ssl,
-            headers={"Accept": "application/json", "User-Agent": "cv-cue-mcp"},
+            # Some endpoints only offer CSV or plain text, so accept those too when there is no JSON
+            headers={"Accept": "application/json, */*;q=0.5", "User-Agent": "cv-cue-mcp"},
             transport=self._transport,
         )
         return self
@@ -329,7 +331,17 @@ def _decode(resp: httpx.Response, method: str, path: str) -> Any:
     try:
         return resp.json()
     except ValueError:
-        return resp.text
+        return _binary_note(resp) if _is_binary(resp) else resp.text
+
+
+def _is_binary(resp: httpx.Response) -> bool:
+    content_type = resp.headers.get("Content-Type", "").lower()
+    return content_type.startswith(_BINARY_TYPES) or b"\0" in resp.content[:1024]
+
+
+def _binary_note(resp: httpx.Response) -> dict:
+    return {"binary": True, "content_type": resp.headers.get("Content-Type", ""), "bytes": len(resp.content),
+            "note": "A binary file, which can't be shown here. Download it from the CV-CUE web interface."}
 
 
 def _clean_params(params: dict[str, Any] | None) -> dict[str, Any]:

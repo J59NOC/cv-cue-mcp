@@ -24,6 +24,16 @@ CV-CUE server version, supported API module versions and server health. Use to c
 
 _No parameters._
 
+### `cvcue_audit_log`
+
+Who did what in CV-CUE: logins and configuration changes with date (GMT), user, role, host, type, status and message, newest first. `total` counts every match in the window. The key's role must be allowed to read audit logs.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `text` | string | `None` | Only entries containing this text in any column: a login name, host, type, message... |
+| `limit` | int | `100` | Max entries (default 100, max 500) |
+
 ## Connections (hosted, signed-in users)
 
 ### `cvcue_list_connections`
@@ -231,7 +241,7 @@ Delete an SSID profile. Fails if the profile is still referenced by a device tem
 
 ### `cvcue_query_events`
 
-Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest first, with severity, category, type, summary and timestamps. truncated=true means the search stopped at `limit` or after 5000 events, so older events in the window may match too: narrow the window or location.
+Recent CV-CUE events/alerts (WIPS, connectivity, system), newest first, with severity, category, type, summary and timestamps. truncated=true means the search stopped at `limit` or after 5000 events, so older events in the window may match too: narrow the window or location.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -282,6 +292,27 @@ Key network health metrics for a location and each child location: connectivity 
 | `location_id` | int | `None` | Location to analyse (children are broken out) |
 | `hours` | number | `24` | Look-back window in hours (default 24) |
 | `ssid` | string[] | `None` | Limit to SSID(s) |
+
+### `cvcue_application_health`
+
+Users' experience of each monitored application (Teams, Zoom, web...): time with good and bad experience, average percentage of bad time and client count, worst first.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `location_id` | int | `None` | Scope to a location subtree |
+| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `ssid` | string | `None` | Limit to one SSID |
+| `category` | string | `'ANY'` | Kind of application |
+
+### `cvcue_connectivity_tests`
+
+Results of client connectivity tests, where an AP acts as a client of another AP: totals by result, failures by SSID, and the newest tests with their measurements (AAA/DHCP/DNS/gateway latency, VoIP quality, throughput). Reads past results only; it doesn't start a test. truncated=true means some tests in the window may be missing.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `location_id` | int | `None` | Scope to a location subtree |
+| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `limit` | int | `50` | Max tests listed (default 50, max 200) |
 
 ### `cvcue_client_events`
 
@@ -349,7 +380,7 @@ _No parameters._
 
 ### `cvcue_api_search`
 
-Search CV-CUE API endpoints (step 2 of API discovery). Matches every word of `keyword` against path, operationId, summary and description. Use cvcue_api_schema on a result before cvcue_api_execute.
+Search CV-CUE API endpoints (step 2 of API discovery). Matches every word of `keyword` against path, operationId, summary and description. Use cvcue_api_schema on a result before cvcue_api_execute. `deprecated` marks endpoints Arista is retiring (listed last; prefer another one) and `limitation` those cvcue_api_execute can't fully serve.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -370,7 +401,7 @@ Get parameters, request body and response schema for one endpoint (step 3 of API
 
 ### `cvcue_api_execute`
 
-Execute ANY CV-CUE API call (step 4 of API discovery). Paths are relative to the API base URL (…/wifi/api). Most list endpoints page with startindex (0-based offset) + pagesize, and accept locationid to scope results to a location subtree (see cvcue_list_locations). Examples: GET /system/version GET /manageddevices/aps query_params={"pagesize": 20, "active": true} GET /clients/{macaddress}/associationhistory path_params={"macaddress": "AA:BB:CC:DD:EE:FF"} GET /troubleshooting/clientevents query_params={"fromtime": <epoch ms>, "pagesize": 50} Large responses: many GETs accept fields=[...] for a selective fetch (a field that doesn't support it fails with SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD — drop that field and retry). /deviceconfiguration/devicetemplates is huge unless you pass modelspecific=false. Oversized results are refused with a shape preview. Secret values (passphrases, RADIUS secrets...) come back as ***REDACTED***. Never send that placeholder back in a write body — omit the field or supply the real value. Non-GET calls require writes to be enabled for this connection. If write guard is on, the first attempt returns a preview and a confirm_token instead of writing: show it to the user and, after an explicit yes, repeat the identical call with confirm_token.
+Execute ANY CV-CUE API call (step 4 of API discovery). Paths are relative to the API base URL (…/wifi/api). Most list endpoints page with startindex (0-based offset) + pagesize, and accept locationid to scope results to a location subtree (see cvcue_list_locations). Examples: GET /system/version GET /manageddevices/aps query_params={"pagesize": 20, "active": true} GET /clients/{macaddress}/associationhistory path_params={"macaddress": "AA:BB:CC:DD:EE:FF"} GET /troubleshooting/clientevents query_params={"fromtime": <epoch ms>, "pagesize": 50} Large responses: many GETs accept fields=[...] for a selective fetch (a field that doesn't support it fails with SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD — drop that field and retry). /deviceconfiguration/devicetemplates is huge unless you pass modelspecific=false. Oversized results are refused with a shape preview. CSV and plain-text endpoints return text. File uploads (imports, certificates, images) aren't supported, and binary downloads are only described. Secret values (passphrases, RADIUS secrets...) come back as ***REDACTED***. Never send that placeholder back in a write body — omit the field or supply the real value. Non-GET calls require writes to be enabled for this connection. If write guard is on, the first attempt returns a preview and a confirm_token instead of writing: show it to the user and, after an explicit yes, repeat the identical call with confirm_token.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

@@ -9,6 +9,8 @@ description: Response sizes, paging, token lifetimes, session caching and reques
 | Page size on list tools | up to 500 records per call | Use `start` / `page_size` to page |
 | Rollup tools (health summaries) | up to 10,000 records | Totals are still reported; lists are capped |
 | `cvcue_query_events`, `cvcue_event_summary` | newest 5,000 events in the window | `truncated: true`; narrow the time window or location |
+| `cvcue_audit_log` | up to 500 entries per call | `total` still counts every match; narrow it with `hours` or `text` |
+| `cvcue_connectivity_tests` | 5,000 tests read, 200 listed | `truncated: true` when there are more, so some in the window may be missing |
 | Access token | 1 hour | Your client refreshes it automatically |
 | Refresh token | 30 days, rotated on use | Approve the client again |
 | Authorization request | 15 minutes | Start the connection again from your client |
