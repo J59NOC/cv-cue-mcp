@@ -50,7 +50,7 @@ class ToolDependencies:
 
 def register_all(mcp: FastMCP, deps: ToolDependencies) -> ToolRegistrar:
     """Register the tools and prompts every server has. Returns the registrar for adding more."""
-    tool = ToolRegistrar(mcp, deps.redact_secrets)
+    tool = ToolRegistrar(mcp, redact_secrets=deps.redact_secrets)
     gateway, gate = deps.gateway, WriteGate(deps.writes_enabled, deps.guard)
     system.register(tool, SystemService(gateway, gate))
     locations.register(tool, LocationService(gateway, gate))

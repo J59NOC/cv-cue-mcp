@@ -21,7 +21,7 @@ def resolve_refs(node: Any, spec: dict, depth: int = 0, max_depth: int = 4, seen
             target: Any = spec
             for part in ref[2:].split("/"):
                 target = target.get(part, {}) if isinstance(target, dict) else {}
-            return resolve_refs(target, spec, depth + 1, max_depth, seen + (ref,))
+            return resolve_refs(target, spec, depth + 1, max_depth, (*seen, ref))
         return {k: resolve_refs(v, spec, depth, max_depth, seen) for k, v in node.items()}
     if isinstance(node, list):
         return [resolve_refs(v, spec, depth, max_depth, seen) for v in node]

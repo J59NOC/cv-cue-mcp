@@ -33,7 +33,7 @@ def total_of(data: Any, default: int) -> int:
     return default
 
 
-def page_params(start: int = 0, size: int = 50, total: bool = True) -> dict[str, Any]:
+def page_params(start: int = 0, size: int = 50, *, total: bool = True) -> dict[str, Any]:
     """CV-CUE paging: startindex is a 0-based record offset."""
     return {"startindex": start, "pagesize": size, "totalcountrequired": total}
 
@@ -59,7 +59,7 @@ async def fetch_all(
     start = 0
     session_id = None
     while True:
-        q = {**(params or {}), **page_params(start, page_size, True)}
+        q = {**(params or {}), **page_params(start, page_size)}
         if session_id:
             q["pagingSessionId"] = session_id
         data = await gateway.get(path, params=q)

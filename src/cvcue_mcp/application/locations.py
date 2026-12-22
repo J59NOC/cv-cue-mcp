@@ -33,7 +33,7 @@ class LocationService:
         children = [{"id": c["id"], "name": c["name"], "type": c["type"]} for c in tree.children_of(location_id)]
         return {**match, "children": children}
 
-    async def create(self, name: str, parent_id: int, location_type: str, timezone_id: str,
+    async def create(self, name: str, *, parent_id: int, location_type: str, timezone_id: str,
                      venue_id: str | None, confirm_token: str | None) -> Outcome:
         self._gate.require_enabled()
         if location_type not in (FOLDER, FLOOR):
@@ -75,10 +75,10 @@ class LocationService:
             "venueId": node.get("venueId") or None,
         }
 
-    async def delete(self, location_id: int, confirm: bool, confirm_token: str | None) -> Outcome:
+    async def delete(self, location_id: int, *, confirm: bool, confirm_token: str | None) -> Outcome:
         self._gate.require_enabled()
         self._gate.require_confirm(
-            confirm, "Refusing to delete without confirm=true (child locations are deleted too).")
+            "Refusing to delete without confirm=true (child locations are deleted too).", confirm=confirm)
         body = location_ref(location_id)
         self._gate.authorize("delete_location", {"DELETE": "/locations", "body": body}, confirm_token)
         result = await self._gateway().delete("/locations", json=body)

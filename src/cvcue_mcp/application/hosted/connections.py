@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import NamedTuple
 
 from ...domain.errors import DomainError
 from ...domain.tenancy.accounts import Connection, ConnectionRepository, UserRepository
 from ...domain.tenancy.credentials import check_base_url
 from ..ports import GatewayFactory, GatewayPool
+
+log = logging.getLogger(__name__)
 
 
 class CheckResult(NamedTuple):
@@ -18,7 +21,7 @@ class CheckResult(NamedTuple):
 
 class ConnectionService:
     def __init__(self, users: UserRepository, connections: ConnectionRepository, pool: GatewayPool,
-                 open_gateway: GatewayFactory, allow_writes: bool, allowed_host_suffixes: tuple[str, ...]) -> None:
+                 open_gateway: GatewayFactory, *, allow_writes: bool, allowed_host_suffixes: tuple[str, ...]) -> None:
         self._users = users
         self._connections = connections
         self._pool = pool
@@ -36,17 +39,18 @@ class ConnectionService:
         """Writes need both the operator's and the user's permission."""
         return conn.allow_writes and self._allow_writes
 
-    async def add(self, user_id: str, name: str, key_id: str, key_value: str, base_url: str, cid: str,
+    async def add(self, user_id: str, *, name: str, key_id: str, key_value: str, base_url: str, cid: str,
                   allow_writes: bool, write_guard: bool) -> CheckResult:
         """Save a connection and try it. It stays saved if the test fails."""
         if not (name and key_id and key_value):
             raise DomainError("Name, key ID and key value are required.")
         if base_url:
             base_url = check_base_url(base_url, self._allowed_host_suffixes, label="Base URL")
-        conn = await asyncio.to_thread(self._connections.add, user_id, name[:60], key_id, key_value, base_url, cid,
-                                       self._allow_writes and allow_writes)
+        conn = await asyncio.to_thread(self._connections.add, user_id, name=name[:60], key_id=key_id,
+                                       key_value=key_value, base_url=base_url, cid=cid,
+                                       allow_writes=self._allow_writes and allow_writes)
         if self._allow_writes and not write_guard:
-            await self.set_write_guard(conn, False)
+            await self.set_write_guard(conn, on=False)
         return await self.test(conn)
 
     async def test(self, conn: Connection) -> CheckResult:
@@ -58,10 +62,12 @@ class ConnectionService:
                 v = await gateway.get("/system/version")
             role = (s or {}).get("role", "?") if isinstance(s, dict) else "?"
             ver = (v or {}).get("version", "?") if isinstance(v, dict) else "?"
-            result = CheckResult(True, f"Connected as {role}, CV-CUE {ver}")
-        except Exception as exc:  # noqa: BLE001
-            result = CheckResult(False, str(exc).split(":", 1)[-1].strip()[:200] or type(exc).__name__)
-        await asyncio.to_thread(self._connections.record_test, conn.user_id, conn.id, result.ok, result.message)
+            result = CheckResult(ok=True, message=f"Connected as {role}, CV-CUE {ver}")
+        except Exception as exc:
+            log.debug("Connection test failed", exc_info=True)
+            result = CheckResult(ok=False, message=str(exc).split(":", 1)[-1].strip()[:200] or type(exc).__name__)
+        await asyncio.to_thread(self._connections.record_test, conn.user_id, conn.id,
+                                ok=result.ok, msg=result.message)
         return result
 
     async def make_default(self, conn: Connection) -> None:
@@ -76,12 +82,12 @@ class ConnectionService:
         await self.make_default(match)
         return match
 
-    async def set_writes(self, conn: Connection, allow: bool) -> None:
-        await asyncio.to_thread(self._connections.set_writes, conn.user_id, conn.id, allow)
+    async def set_writes(self, conn: Connection, *, allow: bool) -> None:
+        await asyncio.to_thread(self._connections.set_writes, conn.user_id, conn.id, allow=allow)
         self._pool.forget_connection(conn.id)
 
-    async def set_write_guard(self, conn: Connection, on: bool) -> None:
-        await asyncio.to_thread(self._connections.set_write_guard, conn.user_id, conn.id, on)
+    async def set_write_guard(self, conn: Connection, *, on: bool) -> None:
+        await asyncio.to_thread(self._connections.set_write_guard, conn.user_id, conn.id, on=on)
 
     async def delete(self, conn: Connection) -> None:
         await asyncio.to_thread(self._connections.delete, conn.user_id, conn.id)

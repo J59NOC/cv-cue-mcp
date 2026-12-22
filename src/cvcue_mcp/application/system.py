@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from ..domain.network.locations import loc_id
-from .ports import GatewayProvider
+from .ports import CvcueGateway, GatewayProvider
 from .write_gate import WriteGate
+
+log = logging.getLogger(__name__)
 
 
 class SystemService:
@@ -43,9 +46,15 @@ class SystemService:
                 m: max((int(v["version"]) for v in vs if str(v.get("version", "")).isdigit()), default=None)
                 for m, vs in modules.items() if isinstance(vs, list)
             }
-        for key, path in (("health", "/system/health"), ("timestamp", "/system/timestamp")):
-            try:
-                data[key] = await gateway.get(path)
-            except Exception as exc:  # noqa: BLE001 - permission dependent
-                data[key] = f"unavailable: {exc}"[:200]
+        data["health"] = await self._optional(gateway, "/system/health")
+        data["timestamp"] = await self._optional(gateway, "/system/timestamp")
         return data
+
+    @staticmethod
+    async def _optional(gateway: CvcueGateway, path: str) -> Any:
+        """Some keys lack the permission for these; say so in place."""
+        try:
+            return await gateway.get(path)
+        except Exception as exc:
+            log.debug("GET %s unavailable", path, exc_info=True)
+            return f"unavailable: {exc}"[:200]

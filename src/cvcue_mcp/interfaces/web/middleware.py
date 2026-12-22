@@ -14,6 +14,9 @@ from ...domain.tenancy.credentials import CredentialError
 from .byok import byok_guard, parse_byok
 from .oauth import CvcueOAuthProvider, is_byok_token
 
+_WINDOW = 60          # seconds
+_MAX_TRACKED_IPS = 10_000
+
 
 class CredentialMiddleware:
     """For /mcp requests, resolve the caller's CV-CUE client before the MCP app runs."""
@@ -55,7 +58,7 @@ class CredentialMiddleware:
             return None
         if is_byok_token(token):
             creds, writes = parse_byok(token, headers, self.settings)
-            return await self.callers.for_raw_key(creds, writes, guarded=byok_guard(headers))
+            return await self.callers.for_raw_key(creds, writes=writes, guarded=byok_guard(headers))
         access = await self.oauth.load_access_token(token)
         if access is None or not access.subject:
             return None
@@ -78,15 +81,15 @@ class RegistrationRateLimit:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and scope.get("method") == "POST" and scope.get("path") == self.path:
             ip, now = self.client_ip(scope), time.monotonic()
-            hits = [t for t in self._hits.get(ip, []) if now - t < 60]
+            hits = [t for t in self._hits.get(ip, []) if now - t < _WINDOW]
             if len(hits) >= self.limit:
-                retry = int(60 - (now - hits[0])) + 1
+                retry = int(_WINDOW - (now - hits[0])) + 1
                 await JSONResponse({"error": "too_many_requests",
                                     "error_description": "Too many client registrations; try again shortly."},
                                    status_code=429, headers={"Retry-After": str(retry)})(scope, receive, send)
                 return
             hits.append(now)
             self._hits[ip] = hits
-            if len(self._hits) > 10_000:       # drop idle IPs
-                self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < 60}
+            if len(self._hits) > _MAX_TRACKED_IPS:       # drop idle IPs
+                self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] < _WINDOW}
         await self.app(scope, receive, send)

@@ -10,13 +10,15 @@ from .paging import fetch_all, fetch_page, page_params, rows_of
 from .ports import GatewayProvider
 from .write_gate import WriteGate
 
+_IPV4_DOTS = 3
+
 
 class ClientService:
     def __init__(self, gateway: GatewayProvider, gate: WriteGate) -> None:
         self._gateway = gateway
         self._gate = gate
 
-    async def list(self, location_id: int | None, active: bool | None, ssid: list[str] | None,
+    async def list(self, *, location_id: int | None, active: bool | None, ssid: list[str] | None,
                    associated_ap: list[str] | None, username: list[str] | None, os_type: list[str] | None,
                    group: str | None, start: int, page_size: int) -> dict:
         rows, total = await fetch_page(self._gateway(), "/clients", {
@@ -33,7 +35,7 @@ class ClientService:
         q = query.strip()
         if MacAddress.is_valid(q):
             attempts = [("macaddress", MacAddress.parse(q))]
-        elif q.count(".") == 3 or ":" in q:
+        elif q.count(".") == _IPV4_DOTS or ":" in q:
             attempts = [("ipaddress", q)]
         else:
             attempts = [("username", q), ("devicename", q)]
@@ -51,9 +53,9 @@ class ClientService:
         mac = MacAddress.parse(mac_address)
         return {"mac": mac, "associations": await self._gateway().get(f"/clients/{mac}/associationhistory")}
 
-    async def disconnect(self, mac_address: str, confirm: bool, confirm_token: str | None) -> Outcome:
+    async def disconnect(self, mac_address: str, *, confirm: bool, confirm_token: str | None) -> Outcome:
         self._gate.require_enabled()
-        self._gate.require_confirm(confirm, "Refusing to disconnect without confirm=true.")
+        self._gate.require_confirm("Refusing to disconnect without confirm=true.", confirm=confirm)
         mac = MacAddress.parse(mac_address)
         path = f"/clients/{mac}/disconnectrequest"
         self._gate.authorize("disconnect_client", {"POST": path}, confirm_token)

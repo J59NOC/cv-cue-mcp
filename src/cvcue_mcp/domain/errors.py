@@ -14,7 +14,7 @@ class DomainError(Exception):
         self.data = data
 
 
-class WritesDisabled(DomainError):
+class WritesDisabledError(DomainError):
     """The caller may not change anything through this connection."""
 
     def __init__(self) -> None:

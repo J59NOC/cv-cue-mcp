@@ -28,10 +28,10 @@ class WritePreview:
     expires_in_seconds: int = GUARD_TTL
 
 
-class ConfirmationRequired(Exception):
+class ConfirmationRequiredError(Exception):
     """Nothing was sent: the user has to approve this preview first."""
 
-    def __init__(self, preview: WritePreview, token_rejected: bool) -> None:
+    def __init__(self, preview: WritePreview, *, token_rejected: bool) -> None:
         super().__init__(f"{preview.action} needs confirmation")
         self.preview = preview
         self.token_rejected = token_rejected     # a token was given but is expired or for another request
@@ -44,7 +44,7 @@ class WriteGuard:
     target: str       # shown in the preview, e.g. "connection 'HQ' (KEY-…1234)"
 
     def check(self, action: str, request: dict[str, Any], confirm_token: str | None) -> None:
-        """Return if the write may go ahead; otherwise raise ConfirmationRequired."""
+        """Return if the write may go ahead; otherwise raise ConfirmationRequiredError."""
         fp = self._fingerprint(action, request)
         now = int(time.time())
         if confirm_token:
@@ -53,7 +53,7 @@ class WriteGuard:
                 return
         exp = str(now + GUARD_TTL)
         preview = WritePreview(action, self.target, request, f"{exp}.{self._sign(exp, fp)}")
-        raise ConfirmationRequired(preview, token_rejected=bool(confirm_token))
+        raise ConfirmationRequiredError(preview, token_rejected=bool(confirm_token))
 
     def _fingerprint(self, action: str, request: Any) -> str:
         canon = json.dumps({"a": action, "r": request}, sort_keys=True, separators=(",", ":"), default=str)

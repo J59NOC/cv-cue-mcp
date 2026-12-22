@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
+from starlette.applications import Starlette
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -100,12 +101,12 @@ def _build_mcp(settings: HostedSettings, provider: CvcueOAuthProvider) -> FastMC
     )
 
 
-def _add_lifespan(inner, state: AppState) -> None:  # noqa: ANN001
+def _add_lifespan(inner: Starlette, state: AppState) -> None:
     """Database housekeeping on startup, log out of CV-CUE on shutdown."""
     settings, inner_lifespan = state.settings, inner.router.lifespan_context
 
     @asynccontextmanager
-    async def lifespan(app) -> AsyncIterator[None]:  # noqa: ANN001
+    async def lifespan(app: Starlette) -> AsyncIterator[None]:
         async with inner_lifespan(app):
             await asyncio.to_thread(state.oauth.purge_expired)
             if n := await asyncio.to_thread(state.connections.upgrade_encryption):
@@ -120,7 +121,20 @@ def _add_lifespan(inner, state: AppState) -> None:  # noqa: ANN001
     inner.router.lifespan_context = lifespan
 
 
-def build_app(settings: HostedSettings | None = None) -> ASGIApp:
+class HostedApp(SessionMiddleware):
+    """The complete ASGI app. Its parts are exposed for tests and scripts."""
+
+    def __init__(self, app: ASGIApp, *, state: AppState, inner: Starlette, mcp: FastMCP) -> None:
+        settings = state.settings
+        super().__init__(app, secret_key=settings.session_secret, session_cookie="cvcue_session",
+                         max_age=14 * 24 * 3600, same_site="lax",
+                         https_only=settings.public_url.startswith("https://"))
+        self.state = state
+        self.inner = inner
+        self.mcp = mcp
+
+
+def build_app(settings: HostedSettings | None = None) -> HostedApp:
     settings = settings or HostedSettings.from_env()
     dashboard_url = f"{settings.public_url}/dashboard"
 
@@ -131,9 +145,10 @@ def build_app(settings: HostedSettings | None = None) -> ASGIApp:
     state = AppState(settings, db, connections, oauth, pool)
 
     guard_secret = hmac.new(settings.session_secret.encode(), b"cv-cue-mcp write guard", hashlib.sha256).digest()
-    callers = CallerResolver(connections, pool, guard_secret, settings.allow_writes, dashboard_url)
-    connection_service = ConnectionService(users, connections, pool, CvcueClient, settings.allow_writes,
-                                           settings.allowed_host_suffixes)
+    callers = CallerResolver(connections, pool, guard_secret, allow_writes=settings.allow_writes,
+                             dashboard_url=dashboard_url)
+    connection_service = ConnectionService(users, connections, pool, CvcueClient, allow_writes=settings.allow_writes,
+                                           allowed_host_suffixes=settings.allowed_host_suffixes)
 
     def notes() -> SqliteNotes | None:
         caller = current_caller()
@@ -164,10 +179,4 @@ def build_app(settings: HostedSettings | None = None) -> ASGIApp:
 
     app = CredentialMiddleware(inner, settings, provider, callers, mcp.settings.streamable_http_path)
     app = RegistrationRateLimit(app, per_minute=int(os.environ.get("CVCUE_REGISTER_PER_MINUTE", "5")))
-    session = SessionMiddleware(app, secret_key=settings.session_secret, session_cookie="cvcue_session",
-                                max_age=14 * 24 * 3600, same_site="lax",
-                                https_only=settings.public_url.startswith("https://"))
-    session.state = state  # type: ignore[attr-defined]  # handy for tests
-    session.inner = inner  # type: ignore[attr-defined]
-    session.mcp = mcp  # type: ignore[attr-defined]
-    return session
+    return HostedApp(app, state=state, inner=inner, mcp=mcp)

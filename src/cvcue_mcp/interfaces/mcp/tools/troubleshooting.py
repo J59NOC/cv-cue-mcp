@@ -26,8 +26,11 @@ def register(tool: ToolRegistrar, troubleshooting: TroubleshootingService) -> No
 
     @tool
     async def cvcue_client_events(
+        *,
         mac_address: Annotated[str | None, Field(description="Limit to one client MAC")] = None,
-        event_type: Annotated[list[str] | None, Field(description="Any of Failure, Success, Intermediate (default: Failure)")] = None,
+        event_type: Annotated[list[str] | None, Field(description=(
+            "Any of Failure, Success, Intermediate (default: Failure)"
+        ))] = None,
         location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
         hours: Annotated[float, Field(description="Look-back window in hours (default 24)")] = 24,
         ssid: Annotated[str | None, Field(description="SSID name pattern")] = None,
@@ -39,8 +42,10 @@ def register(tool: ToolRegistrar, troubleshooting: TroubleshootingService) -> No
         Client connection event logs reported by APs (association, authentication,
         DHCP, DNS, roaming...) — defaults to failures in the last 24h.
         """
-        return ok(await troubleshooting.client_events(mac_address, event_type, location_id, hours, ssid, ap_name, start,
-                                                      page_size))
+        return ok(await troubleshooting.client_events(
+            mac_address=mac_address, event_type=event_type, location_id=location_id, hours=hours,
+            ssid=ssid, ap_name=ap_name, start=start, page_size=page_size,
+        ))
 
     @tool
     async def cvcue_device_logs(

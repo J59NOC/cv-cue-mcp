@@ -34,7 +34,7 @@ def imports(path: Path) -> set[str]:
 
 
 @pytest.mark.parametrize("layer", ALLOWED)
-def test_layer_dependencies_point_inwards(layer):
+def test_layer_dependencies_point_inwards(layer: str) -> None:
     files = list((ROOT / layer).rglob("*.py"))
     assert files
     for path in files:
@@ -45,7 +45,7 @@ def test_layer_dependencies_point_inwards(layer):
 
 
 @pytest.mark.parametrize("layer", ["domain", "application"])
-def test_core_is_framework_free(layer):
+def test_core_is_framework_free(layer: str) -> None:
     for path in (ROOT / layer).rglob("*.py"):
         used = {name.split(".")[0] for name in imports(path)}
         assert not used & FRAMEWORKS, f"{path.relative_to(ROOT)} imports {used & FRAMEWORKS}"

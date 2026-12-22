@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+_DIGITS = 12
 _HEX = set("0123456789ABCDEF")
 
 
@@ -18,14 +19,14 @@ class MacAddress(str):
     def is_valid(value: str) -> bool:
         """True for a 12-hex-digit MAC in any common notation (colons, dashes, dots or none)."""
         bare = _bare(value)
-        return len(bare) == 12 and set(bare) <= _HEX
+        return len(bare) == _DIGITS and set(bare) <= _HEX
 
     @classmethod
     def parse(cls, value: str) -> MacAddress:
         if not cls.is_valid(value):
             raise ValueError(f"'{value}' is not a MAC address (expected 12 hex digits, e.g. AA:BB:CC:DD:EE:FF)")
         bare = _bare(value)
-        return cls(":".join(bare[i:i + 2] for i in range(0, 12, 2)))
+        return cls(":".join(bare[i:i + 2] for i in range(0, _DIGITS, 2)))
 
     @classmethod
     def normalize(cls, value: str) -> str:

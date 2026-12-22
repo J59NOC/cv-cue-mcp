@@ -21,7 +21,7 @@ def load_catalog(spec_path: str) -> ApiCatalog | None:
         return None
     try:
         spec = json.loads(Path(spec_path).expanduser().read_text())
-    except Exception as exc:  # noqa: BLE001
+    except (OSError, ValueError) as exc:
         log.warning("Could not load OpenAPI spec from %s: %s", spec_path, exc)
         return None
     log.info("Loaded OpenAPI spec %s (%d paths)", spec_path, len(spec.get("paths", {})))

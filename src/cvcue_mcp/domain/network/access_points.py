@@ -40,7 +40,7 @@ class AccessPoint:
             or str(r.get("anyTunnelsDown", "")).upper() == "YES"
             or "FAIL" in statuses
             or "ERROR" in statuses
-            or r.get("missingVlansDetected")
+            or r.get("missingVlansDetected"),
         )
 
     def summary(self) -> dict:

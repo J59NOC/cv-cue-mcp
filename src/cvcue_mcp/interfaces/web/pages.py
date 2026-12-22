@@ -101,7 +101,7 @@ def page(title: str, body: str) -> str:
 
 
 def brand() -> str:
-    return f'<div class=brand><div class=logo>CV</div>{PRODUCT} <span class=tag>for Arista CV-CUE</span></div>'
+    return f"<div class=brand><div class=logo>CV</div>{PRODUCT} <span class=tag>for Arista CV-CUE</span></div>"
 
 
 def footer_links() -> str:
@@ -117,7 +117,7 @@ DISCLAIMER = (
 )
 
 
-def landing(next_url: str, google_enabled: bool, dev_login: bool, error: str | None = None) -> str:
+def landing(next_url: str, *, google_enabled: bool, dev_login: bool, error: str | None = None) -> str:
     err = f'<div class="flash err">{esc(error)}</div>' if error else ""
     if google_enabled:
         action = (
@@ -128,7 +128,7 @@ def landing(next_url: str, google_enabled: bool, dev_login: bool, error: str | N
             f'<button id=g class="btn block" disabled>{GOOGLE_G} Continue with Google</button></form>'
         )
     else:
-        action = '<p class=sub>Google sign-in is not configured on this server.</p>'
+        action = "<p class=sub>Google sign-in is not configured on this server.</p>"
     if dev_login:
         action += (
             f'<form method=post action="/auth/dev" style="margin-top:14px"><input type=hidden name=next value="{esc(next_url)}">'
@@ -170,7 +170,7 @@ def topbar(user: User, csrf: str) -> str:
     )
 
 
-def _conn_card(c: Connection, csrf: str, writes_allowed: bool) -> str:
+def _conn_card(c: Connection, csrf: str, *, writes_allowed: bool) -> str:
     def post(action: str, label: str, cls: str = "btn small", extra: str = "", confirm: str = "") -> str:
         onsub = f' onsubmit="return confirm({esc(repr(confirm))})"' if confirm else ""
         return (f'<form method=post action="/connections/{esc(c.id)}/{action}" style="margin:0"{onsub}>'
@@ -183,7 +183,7 @@ def _conn_card(c: Connection, csrf: str, writes_allowed: bool) -> str:
         test = f'<span class={cls}>{"✓" if c.last_test_ok else "✗"} {esc(c.last_test_msg)}</span> · {ago(c.last_tested_at)}'
     pills = '<span class="pill def">default</span>' if c.is_default else ""
     writes_on = c.allow_writes and writes_allowed
-    pills += '<span class="pill on">writes on</span>' if writes_on else '<span class=pill>read-only</span>'
+    pills += '<span class="pill on">writes on</span>' if writes_on else "<span class=pill>read-only</span>"
     if writes_on:
         pills += ('<span class="pill def">confirm before write</span>' if c.write_guard
                   else '<span class="pill on">writes run without asking</span>')
@@ -205,11 +205,11 @@ def _conn_card(c: Connection, csrf: str, writes_allowed: bool) -> str:
 </div>"""
 
 
-def dashboard(user: User, conns: Iterable[Connection], grants: list[dict], csrf: str, mcp_url: str,
+def dashboard(user: User, conns: Iterable[Connection], grants: list[dict], *, csrf: str, mcp_url: str,
               writes_allowed: bool, flash: tuple[str, str] | None = None) -> str:
     conns = list(conns)
     fl = f'<div class="flash {esc(flash[0])}">{esc(flash[1])}</div>' if flash else ""
-    conn_html = "".join(_conn_card(c, csrf, writes_allowed) for c in conns) or (
+    conn_html = "".join(_conn_card(c, csrf, writes_allowed=writes_allowed) for c in conns) or (
         '<p class=sub style="margin-top:12px">No connections yet. Add your CV-CUE API key below.</p>')
     grants_html = "".join(
         f'<div class=conn><div class=row><span class=name>{esc(g["client_name"])}</span>'
@@ -225,7 +225,7 @@ def dashboard(user: User, conns: Iterable[Connection], grants: list[dict], csrf:
             f'<input type=hidden name=csrf value="{esc(csrf)}">'
             '<button class="btn small danger">Disconnect all apps</button></form>')
     writes_note = "" if writes_allowed else (
-        '<p class=sub>Writes are disabled on this server, so every connection is read-only.</p>')
+        "<p class=sub>Writes are disabled on this server, so every connection is read-only.</p>")
     body = f"""{topbar(user, csrf)}<main class=wrap>{fl}
 <section class=card><h2>Your connector URL</h2>
  <p class=sub>Add this URL to Claude as a custom connector. Claude will send you back here to approve it.</p>
@@ -263,7 +263,7 @@ def dashboard(user: User, conns: Iterable[Connection], grants: list[dict], csrf:
     return page(f"{PRODUCT} — Dashboard", body)
 
 
-def consent(user: User, client_name: str, redirect_host: str, rid: str, csrf: str, default: Connection | None,
+def consent(user: User, *, client_name: str, redirect_host: str, rid: str, csrf: str, default: Connection | None,
             n_conns: int, writes_allowed: bool = False) -> str:
     if default is None:
         inner = (f'<p>You need a CV-CUE connection before {esc(client_name)} can use this server.</p>'
@@ -312,41 +312,41 @@ or any AI model. Google receives the sign-in request. The service runs on Fly.io
 
 FAQ = [
     ("What is this?",
-     f"{PRODUCT} lets Claude, and other MCP clients, work with your Arista CV-CUE Wi-Fi account. You save a CV-CUE API "
+     (f"{PRODUCT} lets Claude, and other MCP clients, work with your Arista CV-CUE Wi-Fi account. You save a CV-CUE API "
      "key here, add one connector URL to Claude, and then ask about locations, access points, clients, SSIDs, events "
-     "and rogue APs in plain language. Claude can also reach any of the 613 CV-CUE API operations."),
+     "and rogue APs in plain language. Claude can also reach any of the 613 CV-CUE API operations.")),
     ("How do I add it to Claude?",
-     "Sign in, add a connection on the dashboard, then in Claude open Settings → Connectors → Add custom connector and "
-     "paste your connector URL. Claude sends you back here to approve it."),
+     ("Sign in, add a connection on the dashboard, then in Claude open Settings → Connectors → Add custom connector and "
+     "paste your connector URL. Claude sends you back here to approve it.")),
     ("Can Claude see my API key?",
-     "No. The key value is encrypted as soon as you save it and is only decrypted in server memory to open a CV-CUE "
+     ("No. The key value is encrypted as soon as you save it and is only decrypted in server memory to open a CV-CUE "
      "session. It is never shown again, never sent to Claude, and never written to logs. Wi-Fi passphrases and RADIUS "
-     "secrets in CV-CUE's answers are masked before Claude sees them."),
+     "secrets in CV-CUE's answers are masked before Claude sees them.")),
     ("Can Claude change my network?",
-     "Only if three things are true: the server allows writes, you turned writes on for that connection, and the "
+     ("Only if three things are true: the server allows writes, you turned writes on for that connection, and the "
      "CV-CUE key's role permits the change. A Viewer key can never change anything. With confirm-before-write on "
-     "(the default), every change is shown to you first and only runs after you say yes in the chat."),
+     "(the default), every change is shown to you first and only runs after you say yes in the chat.")),
     ("What does confirm-before-write do?",
-     "When Claude tries to change something, the server doesn't send it. It returns a preview of the exact request "
+     ("When Claude tries to change something, the server doesn't send it. It returns a preview of the exact request "
      "and which connection it targets. Claude shows you the preview, and only an identical repeat of the request, "
      "after your OK, goes through. Any change to the request needs a new preview, and previews expire after 10 "
-     "minutes. It is a safety net for mistakes; the key's role is still what limits access."),
+     "minutes. It is a safety net for mistakes; the key's role is still what limits access.")),
     ("Can I use more than one CV-CUE account?",
-     "Yes. Add a connection per key. Claude uses your default one; change it on the dashboard or ask Claude to "
-     "switch with cvcue_use_connection. You don't need to reconnect Claude."),
+     ("Yes. Add a connection per key. Claude uses your default one; change it on the dashboard or ask Claude to "
+     "switch with cvcue_use_connection. You don't need to reconnect Claude.")),
     ("Are there ready-made workflows?",
-     "Yes. In Claude's + menu, under this connector, you'll find prompts such as an RF health review, a client "
+     ("Yes. In Claude's + menu, under this connector, you'll find prompts such as an RF health review, a client "
      "deep-dive, why a client can't connect, a site as-built document, a rogue AP review and a configuration "
-     "audit. Picking one only drafts the message; nothing runs until you send it."),
+     "audit. Picking one only drafts the message; nothing runs until you send it.")),
     ("Does Claude remember API quirks?",
-     "Claude can save short notes about an endpoint, such as a parameter the API docs get wrong, and sees them the "
-     "next time it looks that endpoint up. Notes belong to your account and are deleted with it."),
+     ("Claude can save short notes about an endpoint, such as a parameter the API docs get wrong, and sees them the "
+     "next time it looks that endpoint up. Notes belong to your account and are deleted with it.")),
     ("Does it work with other AI apps?",
-     "Any MCP client that supports remote servers with OAuth can connect, including Claude Code. Clients without "
-     "OAuth can send a CV-CUE key directly; see the docs."),
+     ("Any MCP client that supports remote servers with OAuth can connect, including Claude Code. Clients without "
+     "OAuth can send a CV-CUE key directly; see the docs.")),
     ("How do I revoke access?",
-     "On the dashboard, disconnect one app or all of them under Connected apps, delete a connection, or delete your "
-     "account. Each takes effect immediately. You can also delete the key in CV-CUE Launchpad."),
+     ("On the dashboard, disconnect one app or all of them under Connected apps, delete a connection, or delete your "
+     "account. Each takes effect immediately. You can also delete the key in CV-CUE Launchpad.")),
     ("Is this made by Arista?", DISCLAIMER),
 ]
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from ..domain.errors import DomainError, WritesDisabled
+from ..domain.errors import DomainError, WritesDisabledError
 from .ports import GuardProvider
 
 
@@ -25,14 +25,14 @@ class WriteGate:
 
     def require_enabled(self) -> None:
         if not self.enabled:
-            raise WritesDisabled()
+            raise WritesDisabledError
 
     @staticmethod
-    def require_confirm(confirm: bool, refusal: str) -> None:
+    def require_confirm(refusal: str, *, confirm: bool) -> None:
         if not confirm:
             raise DomainError(refusal)
 
     def authorize(self, action: str, request: dict[str, Any], confirm_token: str | None) -> None:
-        """Raises ConfirmationRequired if write guard is on and this request isn't approved yet."""
+        """Raises ConfirmationRequiredError if write guard is on and this request isn't approved yet."""
         if guard := self._guard():
             guard.check(action, request, confirm_token)

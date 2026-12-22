@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[http,dev]"
-      - run: ruff check src tests
+      - run: ruff check src tests scripts
       - run: pytest -q
 
   # After the tests pass on main: deploy to Fly, but only if the app is online

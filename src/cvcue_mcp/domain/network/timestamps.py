@@ -1,7 +1,8 @@
 """
-CV-CUE timestamps: epoch milliseconds. (Some spec descriptions say microseconds;
-the live server rejects µs values with START_TIME_GREATER_THAN_CURRENT_TIME, yet
-some records do carry µs, so reading accepts both.)
+CV-CUE timestamps, which are epoch milliseconds.
+
+Some spec descriptions say microseconds; the live server rejects µs values with
+START_TIME_GREATER_THAN_CURRENT_TIME, yet some records do carry µs, so reading accepts both.
 """
 
 from __future__ import annotations
@@ -10,12 +11,14 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+_MAX_MS = 1e14     # larger values can only be microseconds
+
 
 def epoch_ms(ts: Any) -> float | None:
     """An epoch ms/µs value as milliseconds; None if it isn't a number."""
     if not isinstance(ts, (int, float)):
         return None
-    return ts / 1000 if ts > 1e14 else ts
+    return ts / 1000 if ts > _MAX_MS else ts
 
 
 def iso(ts: Any) -> Any:

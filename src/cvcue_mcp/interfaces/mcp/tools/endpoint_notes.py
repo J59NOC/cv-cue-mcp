@@ -15,7 +15,9 @@ def register(tool: ToolRegistrar, notes: EndpointNotesService) -> None:
     async def cvcue_save_endpoint_note(
         method: Annotated[str, Field(description="HTTP method of the endpoint")],
         path: Annotated[str, Field(description="Path template exactly as in the spec, e.g. '/manageddevices/aps'")],
-        note: Annotated[str, Field(description=f"The quirk, {NOTE_MIN}-{NOTE_MAX} characters. No secrets or personal data.")],
+        note: Annotated[str, Field(description=(
+            f"The quirk, {NOTE_MIN}-{NOTE_MAX} characters. No secrets or personal data."
+        ))],
     ) -> dict:
         """
         Record a quirk you proved while calling a CV-CUE endpoint (a required parameter the

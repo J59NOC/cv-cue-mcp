@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Awaitable
 from typing import Any
 
@@ -13,6 +14,8 @@ from ..domain.network.timestamps import TimeWindow, iso
 from .paging import fetch_page, page_params, rows_of
 from .ports import GatewayProvider
 
+log = logging.getLogger(__name__)
+
 CLIENT_EVENTS = "/troubleshooting/clientevents"
 
 
@@ -20,7 +23,8 @@ async def _section(call: Awaitable[Any]) -> Any:
     """One part of a report: a failure (e.g. missing permission) is reported in place."""
     try:
         return await call
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
+        log.debug("Report section unavailable", exc_info=True)
         return {"error": f"{type(exc).__name__}: {exc}"[:300]}
 
 
@@ -43,7 +47,7 @@ class TroubleshootingService:
             "children_total": data.get("totalCount"),
         }
 
-    async def client_events(self, mac_address: str | None, event_type: list[str] | None, location_id: int | None,
+    async def client_events(self, *, mac_address: str | None, event_type: list[str] | None, location_id: int | None,
                             hours: float, ssid: str | None, ap_name: str | None, start: int,
                             page_size: int) -> dict:
         window = TimeWindow.last_hours(hours)

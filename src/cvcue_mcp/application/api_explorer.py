@@ -84,7 +84,7 @@ class ApiExplorerService:
         saved = notes.list(method.upper(), path) if notes else []
         return {**described, "your_notes": [{"id": n["id"], "note": n["note"]} for n in saved]}
 
-    async def execute(self, method: str, path: str, path_params: dict | None, query_params: dict | None,
+    async def execute(self, method: str, path: str, *, path_params: dict | None, query_params: dict | None,
                       body: dict | list | str | None, version: str | None, confirm_token: str | None) -> Outcome:
         method = method.strip().upper()
         if method.lower() not in METHODS:
@@ -96,7 +96,7 @@ class ApiExplorerService:
         if contains_placeholder(body):
             raise DomainError(
                 f"Request body contains the {REDACTED} placeholder. Remove those fields or "
-                "supply real values — sending the placeholder would overwrite the real secret."
+                "supply real values — sending the placeholder would overwrite the real secret.",
             )
         resolved = _resolve_path(path, path_params)
         if is_write:

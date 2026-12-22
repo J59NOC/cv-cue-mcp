@@ -63,8 +63,10 @@ def load_dotenv(paths: list[Path] | None = None) -> None:
                 continue
             key, _, val = line.partition("=")
             key, val = key.strip().removeprefix("export ").strip(), val.strip()
-            if len(val) >= 2 and val[0] == val[-1] and val[0] in "'\"":
-                val = val[1:-1]
+            for quote in ("'", '"'):
+                if val != quote and val.startswith(quote) and val.endswith(quote):
+                    val = val[1:-1]
+                    break
             os.environ.setdefault(key, val)
         log.debug("Loaded environment from %s", path)
         return
@@ -131,7 +133,7 @@ def load_config() -> ServerConfig:
             "  is auto-discovered if CVCUE_BASE_URL is unset) or CVCUE_BASE_URL + CVCUE_USERNAME +\n"
             "  CVCUE_PASSWORD (on-prem) via a .env file, environment variables, Docker secrets\n"
             "  (/run/secrets/cvcue_*), or an INI file\n"
-            "(~/.cvcue/credentials or CVCUE_CREDENTIALS_FILE, section [cvcue])."
+            "(~/.cvcue/credentials or CVCUE_CREDENTIALS_FILE, section [cvcue]).",
         )
         raise SystemExit(1)
 

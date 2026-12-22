@@ -1,4 +1,6 @@
+import asyncio
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -9,14 +11,14 @@ from cvcue_mcp.infrastructure.cvcue.client import CvcueAPIError, CvcueAuthError,
 BASE = "https://awm.example.com/wifi/api"
 
 
-def creds(**kw):
+def creds(**kw: Any) -> CvcueCredentials:
     return CvcueCredentials(base_url=kw.pop("base_url", BASE), key_id="K", key_value="V", **kw)
 
 
 class FakeServer:
     """Minimal CV-CUE emulation: POST /session sets a cookie, other calls require it."""
 
-    def __init__(self, expire_after=None):
+    def __init__(self, expire_after: int | None = None) -> None:
         self.logins = 0
         self.calls = []
         self.expire_after = expire_after
@@ -30,7 +32,7 @@ class FakeServer:
                 return httpx.Response(401, json={"errors": [{"errorCode": "BAD"}]})
             self.logins += 1
             return httpx.Response(
-                201, json={"loginId": "K"}, headers={"Set-Cookie": f"JSESSIONID=s{self.logins}; Path=/"}
+                201, json={"loginId": "K"}, headers={"Set-Cookie": f"JSESSIONID=s{self.logins}; Path=/"},
             )
         if "JSESSIONID" not in request.headers.get("cookie", ""):
             return httpx.Response(401)
@@ -43,18 +45,20 @@ class FakeServer:
         return httpx.Response(200, json={"path": request.url.path, "version": request.headers.get("Version")})
 
 
-async def test_login_cookie_and_params():
+async def test_login_cookie_and_params() -> None:
     srv = FakeServer()
     async with CvcueClient(creds(cid="ATN1"), transport=httpx.MockTransport(srv)) as c:
         data = await c.get("/manageddevices/aps", params={"active": True, "name": ["a", "b"], "x": None})
         assert data["path"] == "/wifi/api/manageddevices/aps"
     assert srv.logins == 1
-    method, path, params = srv.calls[1]
-    assert params["active"] == "true" and params["CID"] == "ATN1" and "x" not in params
+    _method, _path, params = srv.calls[1]
+    assert params["active"] == "true"
+    assert params["CID"] == "ATN1"
+    assert "x" not in params
     assert srv.calls[-1][:2] == ("DELETE", "/wifi/api/session")   # logout on exit
 
 
-async def test_relogin_on_401():
+async def test_relogin_on_401() -> None:
     srv = FakeServer(expire_after=1)
     async with CvcueClient(creds(), transport=httpx.MockTransport(srv)) as c:
         await c.get("/a")
@@ -62,27 +66,27 @@ async def test_relogin_on_401():
     assert srv.logins == 2
 
 
-async def test_version_header():
+async def test_version_header() -> None:
     async with CvcueClient(creds(), transport=httpx.MockTransport(FakeServer())) as c:
         assert (await c.get("/x", version=12))["version"] == "12"
         assert (await c.get("/x"))["version"] is None
 
 
-async def test_bad_credentials():
+async def test_bad_credentials() -> None:
     bad = CvcueCredentials(base_url=BASE, key_id="K", key_value="nope")
     async with CvcueClient(bad, transport=httpx.MockTransport(FakeServer())) as c:
         with pytest.raises(CvcueAuthError):
             await c.get("/x")
 
 
-async def test_api_error_raised():
+async def test_api_error_raised() -> None:
     async with CvcueClient(creds(), transport=httpx.MockTransport(FakeServer())) as c:
         with pytest.raises(CvcueAPIError) as ei:
             await c.get("/boom")
         assert ei.value.status == 400
 
 
-async def test_launchpad_discovery():
+async def test_launchpad_discovery() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         host, path = request.url.host, request.url.path
         if host == "launchpad.wifi.arista.com":
@@ -102,7 +106,7 @@ async def test_launchpad_discovery():
         assert c.base_url == "https://awm9.example.com/wifi/api"
 
 
-async def test_post_not_retried_on_5xx_but_get_is(monkeypatch):
+async def test_post_not_retried_on_5xx_but_get_is(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("cvcue_mcp.infrastructure.cvcue.client._RETRY_BACKOFF", [0, 0, 0])
     hits = {"GET": 0, "POST": 0}
 
@@ -120,10 +124,8 @@ async def test_post_not_retried_on_5xx_but_get_is(monkeypatch):
     assert hits == {"POST": 1, "GET": 3}
 
 
-async def test_concurrent_401s_trigger_one_relogin():
+async def test_concurrent_401s_trigger_one_relogin() -> None:
     """Parallel requests that all hit an expired session share a single re-login."""
-    import asyncio
-
     state = {"logins": 0, "valid": None}
 
     async def srv(request: httpx.Request) -> httpx.Response:

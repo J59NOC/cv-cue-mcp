@@ -18,7 +18,7 @@ class AccessPointService:
         self._gateway = gateway
         self._gate = gate
 
-    async def list(self, location_id: int | None, active: bool | None, name: list[str] | None,
+    async def list(self, *, location_id: int | None, active: bool | None, name: list[str] | None,
                    model: list[str] | None, software_version: list[str] | None, start: int, page_size: int,
                    include_radios: bool) -> dict:
         rows, total = await fetch_page(self._gateway(), APS, {
@@ -44,16 +44,16 @@ class AccessPointService:
         rows, total = await fetch_all(self._gateway(), APS, {"locationid": location_id, "fetchradios": False})
         return fleet_health([AccessPoint(r) for r in rows], total)
 
-    async def list_radios(self, location_id: int | None, ap_name: list[str] | None, active: bool | None,
+    async def list_radios(self, *, location_id: int | None, ap_name: list[str] | None, active: bool | None,
                           start: int, page_size: int) -> dict:
         rows, total = await fetch_page(self._gateway(), f"{APS}/radios", {
             "locationid": location_id, "apname": ap_name, "activestatus": active,
         }, start, page_size)
         return {"total": total, "count": len(rows), "radios": rows}
 
-    async def reboot(self, mac_addresses: list[str], confirm: bool, confirm_token: str | None) -> Outcome:
+    async def reboot(self, mac_addresses: list[str], *, confirm: bool, confirm_token: str | None) -> Outcome:
         self._gate.require_enabled()
-        self._gate.require_confirm(confirm, "Refusing to reboot without confirm=true.")
+        self._gate.require_confirm("Refusing to reboot without confirm=true.", confirm=confirm)
         if not mac_addresses:
             raise DomainError("Give at least one AP MAC address to reboot.")
         macs = [MacAddress.parse(m) for m in mac_addresses]

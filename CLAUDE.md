@@ -20,6 +20,12 @@ Layered (DDD style); dependencies only point inwards, and `tests/test_architectu
 CV-CUE records stay plain dicts so unknown fields survive; domain classes wrap them.
 New tool: domain rule if any → service method → thin function in `interfaces/mcp/tools/` → `registry.py`.
 
+## Linting
+
+Ruff runs with every rule on. Fix the code instead of adding `noqa`; keep `noqa` for cases the code can't
+avoid, with the reason. If a rule needs many exceptions, or only adds complexity without making the code
+safer, disable it in `pyproject.toml` with the reason.
+
 ## How changes ship (automatic once committed)
 
 1. Make the change, then check it: `.venv312/bin/ruff check src tests scripts` and

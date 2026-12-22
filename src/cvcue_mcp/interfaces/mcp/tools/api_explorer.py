@@ -15,7 +15,7 @@ from typing import Annotated
 from pydantic import Field
 
 from ....application.api_explorer import ApiExplorerService
-from ..toolkit import CONFIRM_TOKEN_HELP, ToolRegistrar, ok
+from ..toolkit import CONFIRM_HELP, ToolRegistrar, ok
 
 
 def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
@@ -50,7 +50,9 @@ def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
 
     @tool
     async def cvcue_api_schema(
-        path: Annotated[str, Field(description="API path exactly as in search results, e.g. '/clients/{macaddress}/associationhistory'")],
+        path: Annotated[str, Field(description=(
+            "API path exactly as in search results, e.g. '/clients/{macaddress}/associationhistory'"
+        ))],
         method: Annotated[str, Field(description="HTTP method")] = "GET",
         ref_depth: Annotated[int, Field(description="How deep to inline $ref schemas (0-6, default 3)")] = 3,
     ) -> dict:
@@ -66,13 +68,20 @@ def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
 
     @tool
     async def cvcue_api_execute(
+        *,
         method: Annotated[str, Field(description="HTTP method: GET, POST, PUT, DELETE")],
-        path: Annotated[str, Field(description="API path, e.g. '/manageddevices/aps' or '/clients/{macaddress}/snapshots'")],
+        path: Annotated[str, Field(description=(
+            "API path, e.g. '/manageddevices/aps' or '/clients/{macaddress}/snapshots'"
+        ))],
         path_params: Annotated[dict | None, Field(description="Substitutions for {placeholders} in path")] = None,
-        query_params: Annotated[dict | None, Field(description="Query parameters (lists become repeated params)")] = None,
+        query_params: Annotated[dict | None, Field(description=(
+            "Query parameters (lists become repeated params)"
+        ))] = None,
         body: Annotated[dict | list | str | None, Field(description="JSON request body for POST/PUT/DELETE")] = None,
-        version: Annotated[str | None, Field(description="Optional module API Version header (default: server latest)")] = None,
-        confirm_token: Annotated[str | None, Field(description=CONFIRM_TOKEN_HELP)] = None,
+        version: Annotated[str | None, Field(description=(
+            "Optional module API Version header (default: server latest)"
+        ))] = None,
+        confirm_token: Annotated[str | None, Field(description=CONFIRM_HELP)] = None,
     ) -> dict:
         """
         Execute ANY CV-CUE API call (step 4 of API discovery).
@@ -101,4 +110,7 @@ def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
         show it to the user and, after an explicit yes, repeat the identical call with
         confirm_token.
         """
-        return ok(*await api.execute(method, path, path_params, query_params, body, version, confirm_token))
+        return ok(*await api.execute(
+            method, path, path_params=path_params, query_params=query_params, body=body, version=version,
+            confirm_token=confirm_token,
+        ))

@@ -50,23 +50,20 @@ class CvcueOAuthProvider:
         self.store = store
         self.public_url = public_url.rstrip("/")
 
-    async def _run(self, fn, *args):  # noqa: ANN001, ANN202
-        return await asyncio.to_thread(fn, *args)
-
     # ------------------------------------------------------------- clients
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
-        info = await self._run(self.store.get_client, client_id)
+        info = await asyncio.to_thread(self.store.get_client, client_id)
         return OAuthClientInformationFull.model_validate(info) if info else None
 
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
-        await self._run(self.store.save_client, client_info.client_id, client_info.model_dump(mode="json"))
+        await asyncio.to_thread(self.store.save_client, client_info.client_id, client_info.model_dump(mode="json"))
 
     # ----------------------------------------------------------- authorize
 
     async def authorize(self, client: OAuthClientInformationFull, params: AuthorizationParams) -> str:
         """Park the request and send the browser to our consent page."""
-        rid = await self._run(self.store.save_request, client.client_id, params.model_dump(mode="json"))
+        rid = await asyncio.to_thread(self.store.save_request, client.client_id, params.model_dump(mode="json"))
         return f"{self.public_url}/consent?request={rid}"
 
     def approve(self, rid: str, user_id: str) -> str:
@@ -96,15 +93,15 @@ class CvcueOAuthProvider:
         _, p = req
         self.store.delete_request(rid)
         return construct_redirect_uri(
-            p["redirect_uri"], error="access_denied", error_description="The user declined", state=p.get("state")
+            p["redirect_uri"], error="access_denied", error_description="The user declined", state=p.get("state"),
         )
 
     # --------------------------------------------------------------- codes
 
     async def load_authorization_code(
-        self, client: OAuthClientInformationFull, authorization_code: str
+        self, client: OAuthClientInformationFull, authorization_code: str,
     ) -> AuthorizationCode | None:
-        d = await self._run(self.store.get_code, authorization_code)
+        d = await asyncio.to_thread(self.store.get_code, authorization_code)
         if not d or d["client_id"] != client.client_id:
             return None
         return AuthorizationCode(
@@ -115,9 +112,9 @@ class CvcueOAuthProvider:
         )
 
     async def exchange_authorization_code(
-        self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode
+        self, client: OAuthClientInformationFull, authorization_code: AuthorizationCode,
     ) -> OAuthToken:
-        await self._run(self.store.delete_code, authorization_code.code)   # single use
+        await asyncio.to_thread(self.store.delete_code, authorization_code.code)   # single use
         if not authorization_code.subject:
             raise TokenError("invalid_grant", "Authorization code has no user")
         return await self._issue(client.client_id, authorization_code.subject,
@@ -129,19 +126,21 @@ class CvcueOAuthProvider:
         pair = secrets.token_urlsafe(12)
         now = time.time()
 
-        def save() -> None:
-            self.store.save_token(access, "access", client_id, user_id, scopes, resource, now + ACCESS_TTL, pair)
-            self.store.save_token(refresh, "refresh", client_id, user_id, scopes, resource, now + REFRESH_TTL, pair)
+        grant = {"client_id": client_id, "user_id": user_id, "scopes": scopes, "resource": resource, "pair_id": pair}
 
-        await self._run(save)
+        def save() -> None:
+            self.store.save_token(access, "access", expires_at=now + ACCESS_TTL, **grant)
+            self.store.save_token(refresh, "refresh", expires_at=now + REFRESH_TTL, **grant)
+
+        await asyncio.to_thread(save)
         return OAuthToken(access_token=access, expires_in=ACCESS_TTL, scope=" ".join(scopes), refresh_token=refresh)
 
     # ------------------------------------------------------------- refresh
 
     async def load_refresh_token(
-        self, client: OAuthClientInformationFull, refresh_token: str
+        self, client: OAuthClientInformationFull, refresh_token: str,
     ) -> PairedRefreshToken | None:
-        row = await self._run(self.store.get_token, refresh_token, "refresh")
+        row = await asyncio.to_thread(self.store.get_token, refresh_token, "refresh")
         if row is None or row["client_id"] != client.client_id:
             return None
         return PairedRefreshToken(
@@ -151,9 +150,9 @@ class CvcueOAuthProvider:
         )
 
     async def exchange_refresh_token(
-        self, client: OAuthClientInformationFull, refresh_token: PairedRefreshToken, scopes: list[str]
+        self, client: OAuthClientInformationFull, refresh_token: PairedRefreshToken, scopes: list[str],
     ) -> OAuthToken:
-        await self._run(self.store.revoke_pair, refresh_token.pair_id)     # rotate
+        await asyncio.to_thread(self.store.revoke_pair, refresh_token.pair_id)     # rotate
         if not refresh_token.subject:
             raise TokenError("invalid_grant", "Refresh token has no user")
         return await self._issue(client.client_id, refresh_token.subject,
@@ -166,7 +165,7 @@ class CvcueOAuthProvider:
             return AccessToken(token=token, client_id="byok", scopes=[SCOPE], claims={"byok": True})
         if not token.startswith(ACCESS_PREFIX):
             return None
-        row = await self._run(self.store.get_token, token, "access")
+        row = await asyncio.to_thread(self.store.get_token, token, "access")
         if row is None:
             return None
         return AccessToken(
@@ -178,4 +177,4 @@ class CvcueOAuthProvider:
     async def revoke_token(self, token: AccessToken | PairedRefreshToken) -> None:
         pair = getattr(token, "pair_id", None) or (getattr(token, "claims", None) or {}).get("pair_id")
         if pair:
-            await self._run(self.store.revoke_pair, pair)
+            await asyncio.to_thread(self.store.revoke_pair, pair)

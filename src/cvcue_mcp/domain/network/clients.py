@@ -21,9 +21,17 @@ RADIO_FIELDS = (
 )
 
 
+_WEAKEST_RSSI = -120
+_SIGNAL_LEVELS = (          # lowest dBm of each level, best first
+    (-60, "excellent (>= -60 dBm)"),
+    (-70, "good (-60..-70 dBm)"),
+    (-80, "fair (-70..-80 dBm)"),
+)
+
+
 def _valid_rssi(v: Any) -> bool:
     # CV-CUE uses 0 and -5000 as "no reading" placeholders
-    return isinstance(v, (int, float)) and -120 <= v < 0
+    return isinstance(v, (int, float)) and _WEAKEST_RSSI <= v < 0
 
 
 @dataclass(frozen=True)
@@ -50,13 +58,7 @@ class WifiClient:
             rssi = self.record.get("bestSignalStrength")
         if not _valid_rssi(rssi):
             return None
-        if rssi >= -60:
-            return "excellent (>= -60 dBm)"
-        if rssi >= -70:
-            return "good (-60..-70 dBm)"
-        if rssi >= -80:
-            return "fair (-70..-80 dBm)"
-        return "poor (< -80 dBm)"
+        return next((level for floor, level in _SIGNAL_LEVELS if rssi >= floor), "poor (< -80 dBm)")
 
     def summary(self) -> dict:
         out = with_flat_location(pick(self.record, CLIENT_FIELDS), "locationId", "latestAssociatedApLocationId")

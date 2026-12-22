@@ -53,7 +53,8 @@ class SqliteConnections:
             aad = f"{r['user_id']}:{r['id']}"
             plain, version = self._cipher.decrypt_versioned(r["key_value_enc"], aad)
             if version != Cipher.V2:
-                self._db.execute("UPDATE connections SET key_value_enc = ? WHERE id = ?", (self._cipher.encrypt(plain, aad), r["id"]))
+                self._db.execute("UPDATE connections SET key_value_enc = ? WHERE id = ?",
+                                 (self._cipher.encrypt(plain, aad), r["id"]))
                 changed += 1
         return changed
 
@@ -70,7 +71,7 @@ class SqliteConnections:
 
     def list(self, user_id: str) -> list[Connection]:
         rows = self._db.query(
-            "SELECT * FROM connections WHERE user_id = ? ORDER BY is_default DESC, created_at", (user_id,)
+            "SELECT * FROM connections WHERE user_id = ? ORDER BY is_default DESC, created_at", (user_id,),
         )
         return [self._conn(r) for r in rows]
 
@@ -82,7 +83,7 @@ class SqliteConnections:
         return default_of(self.list(user_id))
 
     def add(
-        self, user_id: str, name: str, key_id: str, key_value: str,
+        self, user_id: str, *, name: str, key_id: str, key_value: str,
         base_url: str = "", cid: str = "", allow_writes: bool = False,
     ) -> Connection:
         cid_ = new_id("c_")
@@ -94,11 +95,13 @@ class SqliteConnections:
             (cid_, user_id, name, key_id, enc, base_url, cid, int(allow_writes), int(first), time.time()),
         )
         conn = self.get(user_id, cid_)
-        assert conn is not None
+        if conn is None:
+            raise RuntimeError("The saved connection could not be read back")
         return conn
 
     def key_value(self, conn: Connection) -> str:
-        rows = self._db.query("SELECT key_value_enc FROM connections WHERE id = ? AND user_id = ?", (conn.id, conn.user_id))
+        rows = self._db.query("SELECT key_value_enc FROM connections WHERE id = ? AND user_id = ?",
+                              (conn.id, conn.user_id))
         return self._cipher.decrypt(rows[0]["key_value_enc"], aad=f"{conn.user_id}:{conn.id}")
 
     def set_default(self, user_id: str, conn_id: str) -> bool:
@@ -110,15 +113,18 @@ class SqliteConnections:
         )
         return True
 
-    def set_writes(self, user_id: str, conn_id: str, allow: bool) -> None:
-        self._db.execute("UPDATE connections SET allow_writes = ? WHERE user_id = ? AND id = ?", (int(allow), user_id, conn_id))
+    def set_writes(self, user_id: str, conn_id: str, *, allow: bool) -> None:
+        self._db.execute("UPDATE connections SET allow_writes = ? WHERE user_id = ? AND id = ?",
+                         (int(allow), user_id, conn_id))
 
-    def set_write_guard(self, user_id: str, conn_id: str, on: bool) -> None:
-        self._db.execute("UPDATE connections SET write_guard = ? WHERE user_id = ? AND id = ?", (int(on), user_id, conn_id))
+    def set_write_guard(self, user_id: str, conn_id: str, *, on: bool) -> None:
+        self._db.execute("UPDATE connections SET write_guard = ? WHERE user_id = ? AND id = ?",
+                         (int(on), user_id, conn_id))
 
-    def record_test(self, user_id: str, conn_id: str, ok: bool, msg: str) -> None:
+    def record_test(self, user_id: str, conn_id: str, *, ok: bool, msg: str) -> None:
         self._db.execute(
-            "UPDATE connections SET last_tested_at = ?, last_test_ok = ?, last_test_msg = ? WHERE user_id = ? AND id = ?",
+            "UPDATE connections SET last_tested_at = ?, last_test_ok = ?, last_test_msg = ?"
+            " WHERE user_id = ? AND id = ?",
             (time.time(), int(ok), msg[:300], user_id, conn_id),
         )
 
@@ -137,13 +143,15 @@ class SqliteNotes:
         self._user_id = user_id
 
     def list(self, method: str, path: str) -> list[dict]:
-        rows = self._db.query("SELECT * FROM endpoint_notes WHERE user_id = ? AND method = ? AND path = ? ORDER BY created_at",
+        rows = self._db.query("SELECT * FROM endpoint_notes WHERE user_id = ? AND method = ? AND path = ?"
+                              " ORDER BY created_at",
                               (self._user_id, method, path))
         return [dict(r) for r in rows]
 
     def count(self, method: str | None = None, path: str | None = None) -> int:
         if method is None:
-            return self._db.query("SELECT COUNT(*) AS n FROM endpoint_notes WHERE user_id = ?", (self._user_id,))[0]["n"]
+            return self._db.query("SELECT COUNT(*) AS n FROM endpoint_notes WHERE user_id = ?",
+                                  (self._user_id,))[0]["n"]
         return self._db.query("SELECT COUNT(*) AS n FROM endpoint_notes WHERE user_id = ? AND method = ? AND path = ?",
                               (self._user_id, method, path))[0]["n"]
 
@@ -164,7 +172,8 @@ class SqliteOAuth:
         self._db = db
 
     def save_client(self, client_id: str, info: dict) -> None:
-        self._db.execute("INSERT OR REPLACE INTO oauth_clients VALUES (?, ?, ?)", (client_id, json.dumps(info), time.time()))
+        self._db.execute("INSERT OR REPLACE INTO oauth_clients VALUES (?, ?, ?)",
+                         (client_id, json.dumps(info), time.time()))
 
     def get_client(self, client_id: str) -> dict | None:
         rows = self._db.query("SELECT info_json FROM oauth_clients WHERE client_id = ?", (client_id,))
@@ -172,7 +181,8 @@ class SqliteOAuth:
 
     def save_request(self, client_id: str, params: dict, ttl: float = 900) -> str:
         rid = new_id("r_")
-        self._db.execute("INSERT INTO oauth_requests VALUES (?, ?, ?, ?)", (rid, client_id, json.dumps(params), time.time() + ttl))
+        self._db.execute("INSERT INTO oauth_requests VALUES (?, ?, ?, ?)",
+                         (rid, client_id, json.dumps(params), time.time() + ttl))
         return rid
 
     def get_request(self, rid: str) -> tuple[str, dict] | None:
@@ -183,7 +193,8 @@ class SqliteOAuth:
         self._db.execute("DELETE FROM oauth_requests WHERE id = ?", (rid,))
 
     def save_code(self, code: str, data: dict) -> None:
-        self._db.execute("INSERT INTO oauth_codes VALUES (?, ?, ?)", (token_hash(code), json.dumps(data), data["expires_at"]))
+        self._db.execute("INSERT INTO oauth_codes VALUES (?, ?, ?)",
+                         (token_hash(code), json.dumps(data), data["expires_at"]))
 
     def get_code(self, code: str) -> dict | None:
         rows = self._db.query("SELECT data_json FROM oauth_codes WHERE code_hash = ? AND expires_at > ?",
@@ -193,7 +204,7 @@ class SqliteOAuth:
     def delete_code(self, code: str) -> None:
         self._db.execute("DELETE FROM oauth_codes WHERE code_hash = ?", (token_hash(code),))
 
-    def save_token(self, token: str, kind: str, client_id: str, user_id: str, scopes: list[str],
+    def save_token(self, token: str, kind: str, *, client_id: str, user_id: str, scopes: list[str],
                    resource: str | None, expires_at: float | None, pair_id: str) -> None:
         self._db.execute(
             "INSERT INTO oauth_tokens VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

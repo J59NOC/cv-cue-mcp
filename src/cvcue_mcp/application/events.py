@@ -26,7 +26,7 @@ class EventService:
         start = 0
         while len(out) < limit:
             batch = rows_of(await gateway.get("/events", params={
-                **page_params(start, _EVENT_PAGE, False), "locationid": location_id,
+                **page_params(start, _EVENT_PAGE, total=False), "locationid": location_id,
                 "sortcolumn": "startTime", "sortascending": False, "macaddress": mac,
             }))
             for event in map(NetworkEvent, batch):
@@ -38,7 +38,7 @@ class EventService:
             start += len(batch)
         return out[:limit]
 
-    async def query(self, location_id: int | None, hours: float, severity: list[str] | None, text: str | None,
+    async def query(self, *, location_id: int | None, hours: float, severity: list[str] | None, text: str | None,
                     mac_address: list[str] | None, limit: int) -> dict:
         limit = min(limit, _MAX_EVENTS)
         # severity and text are filtered here, so read more than we return
@@ -68,15 +68,16 @@ class WipsService:
         self._gateway = gateway
 
     @staticmethod
-    def _detected(location_id: int | None, group: str, active_only: bool = True) -> dict:
+    def _detected(location_id: int | None, group: str, *, active_only: bool = True) -> dict:
         """Filter for APs the sensors detected, leaving out our own managed ones."""
         return {"locationid": location_id, "group": [group], "managedap": False,
                 "activestatus": True if active_only else None}
 
-    async def list(self, group: str, location_id: int | None, active_only: bool, start: int,
+    async def list(self, group: str, *, location_id: int | None, active_only: bool, start: int,
                    page_size: int) -> dict:
         group = group.upper()
-        rows, total = await fetch_page(self._gateway(), self.PATH, self._detected(location_id, group, active_only),
+        wanted = self._detected(location_id, group, active_only=active_only)
+        rows, total = await fetch_page(self._gateway(), self.PATH, wanted,
                                        start, page_size)
         return {"group": group, "total": total, "count": len(rows), "aps": [DetectedAp(r).summary() for r in rows]}
 

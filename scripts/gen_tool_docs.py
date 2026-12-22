@@ -15,9 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from cvcue_mcp.bootstrap.hosted import build_app  # noqa: E402
-from cvcue_mcp.config.hosted import HostedSettings  # noqa: E402
-from cvcue_mcp.infrastructure.persistence.cipher import Cipher  # noqa: E402
+from cvcue_mcp.bootstrap.hosted import build_app
+from cvcue_mcp.config.hosted import HostedSettings
+from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 
 OUT = ROOT / "docs" / "src" / "content" / "docs" / "reference" / "tools.md"
 
@@ -54,7 +54,8 @@ def _type(schema: dict) -> str:
 
 async def collect() -> dict:
     """List tools from the hosted app's FastMCP instance (a superset of local mode)."""
-    app = build_app(HostedSettings(master_key=Cipher.generate_key(), session_secret="x", db_path=":memory:"))
+    app = build_app(HostedSettings(master_key=Cipher.generate_key(), session_secret=Cipher.generate_key(),
+                                   db_path=":memory:"))
     return {t.name: t for t in await app.mcp.list_tools()}
 
 

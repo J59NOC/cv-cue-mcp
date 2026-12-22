@@ -52,7 +52,24 @@ line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+# Every rule is on. Fix the code rather than adding `noqa`; if a rule keeps asking for
+# exceptions, or only adds noise without making the code safer, turn it off here and say why.
+select = ["ALL"]
+ignore = [
+    # Conflicts with another enabled rule
+    "D203",     # vs D211
+    "D212",     # vs D213 (summary on the second line)
+    # Wording and presence of docs. Tool docstrings are the descriptions the model reads,
+    # so they are written for it, not for a docstring convention.
+    "CPY001", "D1", "D205", "D401", "D413",
+    # Style only
+    "TID252",   # relative imports; tests/test_architecture.py checks what matters, the direction
+    "EM", "TRY003",   # messages in variables or one exception class per message
+    # Moving imports under TYPE_CHECKING breaks FastMCP and pydantic, which read annotations at runtime
+    "TC001", "TC002", "TC003",
+    "ANN401",   # CV-CUE's JSON really is Any
+    "PLR0913",  # tools mirror API filters; PLR0917 still limits the risky, positional ones
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -61,6 +78,12 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/cvcue_mcp/interfaces/mcp/tools/*.py" = ["E501"]     # tool signatures carry long Field descriptions
-"src/cvcue_mcp/interfaces/web/*.py" = ["E501"]           # HTML templates
-"src/cvcue_mcp/infrastructure/persistence/*.py" = ["E501"]   # SQL
+"tests/*.py" = [
+    "S101",             # assert is how pytest works
+    "PLR2004",          # expected values are clearer inline
+    "S105", "S106",     # fake credentials
+]
+"scripts/*.py" = ["T201", "INP001"]                        # command-line output; not a package
+"scripts/gen_tool_docs.py" = ["E402"]                      # must put src/ on sys.path before importing it
+"src/cvcue_mcp/__main__.py" = ["PLC0415"]                  # optional dependencies load only in the mode that needs them
+"src/cvcue_mcp/interfaces/web/pages.py" = ["E501"]         # HTML and CSS templates

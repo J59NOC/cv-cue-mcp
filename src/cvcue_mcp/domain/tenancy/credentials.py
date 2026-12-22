@@ -45,12 +45,15 @@ class CvcueCredentials:
 
     def fingerprint(self) -> str:
         """Identifies this key + server + customer without revealing the key."""
-        raw = "\0".join((self.key_id, self.key_value, self.base_url, self.cid))
+        raw = f"{self.key_id}\0{self.key_value}\0{self.base_url}\0{self.cid}"
         return hashlib.sha256(raw.encode()).hexdigest()
 
 
+_SHORT_KEY_ID = 8     # nothing left to hide by masking
+
+
 def mask_key_id(key_id: str) -> str:
-    return key_id if len(key_id) <= 8 else f"{key_id[:4]}…{key_id[-4:]}"
+    return key_id if len(key_id) <= _SHORT_KEY_ID else f"{key_id[:4]}…{key_id[-4:]}"
 
 
 def check_base_url(url: str, suffixes: tuple[str, ...], label: str = "X-CVCUE-Base-URL") -> str:
@@ -63,6 +66,6 @@ def check_base_url(url: str, suffixes: tuple[str, ...], label: str = "X-CVCUE-Ba
         raise CredentialError(400, f"{label} must not contain credentials or a custom port")
     if not any(host == s.lstrip(".") or host.endswith(s if s.startswith(".") else "." + s) for s in suffixes):
         raise CredentialError(
-            400, f"{label} host '{host}' is not allowed on this server (allowed: {', '.join(suffixes)})"
+            400, f"{label} host '{host}' is not allowed on this server (allowed: {', '.join(suffixes)})",
         )
     return url.strip().rstrip("/")

@@ -28,6 +28,7 @@ class ClientPool:
         self._ttl = idle_ttl
         self._entries: dict[str, _Entry] = {}
         self._lock = asyncio.Lock()
+        self._closing: set[asyncio.Task[None]] = set()     # keeps running tasks from being collected
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -50,24 +51,29 @@ class ClientPool:
                 entry = self._entries[key] = _Entry(client, tag)
             entry.last_used = now
         for c in stale:
-            asyncio.create_task(_close_quietly(c))
+            self._close_soon(c)
         return entry.client
 
     def forget_connection(self, tag: str) -> None:
         for k, e in list(self._entries.items()):
             if e.tag == tag:
                 self._entries.pop(k, None)
-                asyncio.create_task(_close_quietly(e.client))
+                self._close_soon(e.client)
+
+    def _close_soon(self, client: CvcueClient) -> None:
+        task = asyncio.create_task(_close_quietly(client))
+        self._closing.add(task)
+        task.add_done_callback(self._closing.discard)
 
     async def close(self) -> None:
         async with self._lock:
             clients = [e.client for e in self._entries.values()]
             self._entries.clear()
-        await asyncio.gather(*(_close_quietly(c) for c in clients))
+        await asyncio.gather(*self._closing, *(_close_quietly(c) for c in clients))
 
 
 async def _close_quietly(client: CvcueClient) -> None:
     try:
         await client.__aexit__(None, None, None)
-    except Exception as exc:  # pragma: no cover - best effort logout
-        log.debug("Error closing pooled client: %s", exc)
+    except Exception:  # pragma: no cover - best effort logout
+        log.debug("Error closing pooled client", exc_info=True)

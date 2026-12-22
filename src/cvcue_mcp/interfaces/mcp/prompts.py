@@ -17,7 +17,7 @@ def _scope(location: str) -> str:
     if not loc:
         return ("Scope: the whole account. Start with cvcue_list_locations and say which top-level "
                 "locations you covered.")
-    return (f"Scope: the location \"{loc}\" and everything under it. Find its id with "
+    return (f'Scope: the location "{loc}" and everything under it. Find its id with '
             "cvcue_list_locations (match by name, or treat a number as the id) and pass it as "
             "location_id wherever a tool accepts one. If several locations match, ask which one.")
 

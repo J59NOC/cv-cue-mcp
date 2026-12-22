@@ -33,11 +33,15 @@ def _write_guard(cfg: ServerConfig) -> WriteGuard | None:
 
 
 def create_server(cfg: ServerConfig) -> FastMCP:
-    """Build the local FastMCP server. (The multi-tenant hosted app is built by hosted.build_app.)"""
+    """
+    Build the local FastMCP server.
+
+    The multi-tenant hosted app is built by hosted.build_app.
+    """
     state: dict = {"client": None}
 
     @asynccontextmanager
-    async def lifespan(app: FastMCP) -> AsyncIterator[dict]:  # noqa: ARG001
+    async def lifespan(_app: FastMCP) -> AsyncIterator[dict]:
         async with CvcueClient(cfg.credentials) as c:
             state["client"] = c
             log.info("CV-CUE client ready → %s", cfg.credentials.base_url or "(Launchpad discovery)")

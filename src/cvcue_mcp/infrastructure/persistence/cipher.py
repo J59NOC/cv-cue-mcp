@@ -20,11 +20,12 @@ class Cipher:
     """
 
     V2 = 2
+    KEY_BYTES = 32
     _INFO = b"cv-cue-mcp connection key v2"
 
     def __init__(self, master_key_b64: str) -> None:
         key = base64.urlsafe_b64decode(master_key_b64 + "=" * (-len(master_key_b64) % 4))
-        if len(key) != 32:
+        if len(key) != self.KEY_BYTES:
             raise ValueError("CVCUE_MASTER_KEY must be 32 bytes, base64url-encoded")
         self._master = key
         self._aes_v1 = AESGCM(key)

@@ -54,14 +54,14 @@ class CallerResolver:
     """Turns an authenticated identity into a Caller. allow_writes is the operator's ceiling."""
 
     def __init__(self, connections: ConnectionRepository, pool: GatewayPool, guard_secret: bytes,
-                 allow_writes: bool, dashboard_url: str) -> None:
+                 *, allow_writes: bool, dashboard_url: str) -> None:
         self._connections = connections
         self._pool = pool
         self._guard_secret = guard_secret
         self._allow_writes = allow_writes
         self._dashboard_url = dashboard_url
 
-    async def for_raw_key(self, creds: CvcueCredentials, writes: bool, guarded: bool) -> Caller:
+    async def for_raw_key(self, creds: CvcueCredentials, *, writes: bool, guarded: bool) -> Caller:
         guard = WriteGuard(self._guard_secret, f"byok:{creds.fingerprint()}",
                            f"raw API key {mask_key_id(creds.key_id)}") if guarded else None
         return Caller(await self._pool.get(creds), writes=self._allow_writes and writes, guard=guard)

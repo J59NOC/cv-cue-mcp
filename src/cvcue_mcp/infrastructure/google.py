@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 import httpx
 
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
-GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_CODE_EXCHANGE = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
@@ -27,7 +27,7 @@ class GoogleSignIn:
     async def fetch_profile(self, code: str) -> dict:
         """Exchange the code and return the user's OpenID claims (sub, email, email_verified, name)."""
         async with httpx.AsyncClient(timeout=15) as h:
-            tok = (await h.post(GOOGLE_TOKEN, data={
+            tok = (await h.post(GOOGLE_CODE_EXCHANGE, data={
                 "code": code, "client_id": self._client_id, "client_secret": self._client_secret,
                 "redirect_uri": self._redirect_uri, "grant_type": "authorization_code",
             })).raise_for_status().json()
