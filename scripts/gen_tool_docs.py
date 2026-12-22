@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Regenerate docs/src/content/docs/reference/tools.md from the server's real tool
 definitions, so the reference can't drift from the code.

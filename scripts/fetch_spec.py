@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Download the CV-CUE OpenAPI specs from the public Arista API portal and merge the
 latest version of every module into one OpenAPI 3 document.
