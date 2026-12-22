@@ -75,3 +75,8 @@ def test_ini_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_no_credentials_exits() -> None:
     with pytest.raises(SystemExit):
         config.load_config()
+
+
+def test_dotenv_is_read_as_utf8_on_every_platform(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_bytes("\ufeffCVCUE_KEY_ID=KEY-3\n# 日本語のコメント é—\nCVCUE_KEY_VALUE=v\n".encode())
+    assert config.load_config().credentials.key_id == "KEY-3"

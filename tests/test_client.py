@@ -144,3 +144,40 @@ async def test_concurrent_401s_trigger_one_relogin() -> None:
         results = await asyncio.gather(*(c.get(f"/r{i}") for i in range(5)))
     assert all(r == {"ok": True} for r in results)
     assert state["logins"] == 2
+
+
+@pytest.mark.parametrize(("cid", "urls", "expected"), [
+    ("", ["https://a.example.com"], ("a.example.com", None)),
+    ("", ["https://a.example.com?CID=77"], ("a.example.com", "77")),
+    ("88", ["https://a.example.com?CID=77", "https://b.example.com/?CID=88"], ("b.example.com", "88")),
+    ("99", ["https://a.example.com"], ("a.example.com", "99")),
+])
+async def test_launchpad_service_url_with_customer_id(cid: str, urls: list[str], expected: tuple) -> None:
+    login_types = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        if request.method == "POST":
+            login_types[host] = json.loads(request.content)["type"]
+        if request.url.path.endswith("/services"):
+            return httpx.Response(200, json={"data": {"customerServices": [
+                {"service": {"service_type_id": 2, "service_url": u}} for u in urls]}})
+        return httpx.Response(200, json={
+            "host": host, "path": request.url.path, "cid": request.url.params.get("CID")})
+
+    async with CvcueClient(creds(base_url="", cid=cid), transport=httpx.MockTransport(handler)) as c:
+        assert await c.get("/x") == {"host": expected[0], "path": "/wifi/api/x", "cid": expected[1]}
+    assert login_types == {"launchpad.wifi.arista.com": "apiKeyCredentials", expected[0]: "apikeycredentials"}
+
+
+async def test_session_expiring_during_retries_still_gets_its_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("cvcue_mcp.infrastructure.cvcue.client._RETRY_BACKOFF", [0, 0, 0])
+    statuses = [500, 500, 401, 200]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/session"):
+            return httpx.Response(201, json={})
+        return httpx.Response(statuses.pop(0), json={"ok": True})
+
+    async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
+        assert await c.get("/x") == {"ok": True}
