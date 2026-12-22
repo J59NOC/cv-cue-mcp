@@ -11,54 +11,86 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running checks; runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
         with:
-          python-version: ${{ matrix.python-version }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - run: pip install -e ".[http,dev]"
       - run: ruff check src tests scripts
       - run: pytest -q
 
+  # A job's `if` can't read secrets, so look here and skip the whole deploy job without a token (forks).
+  deploy-token:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      present: ${{ steps.token.outputs.present }}
+    steps:
+      - id: token
+        env:
+          PRESENT: ${{ secrets.FLY_API_TOKEN != '' }}
+        run: |
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+          if [ "$PRESENT" != "true" ]; then
+            echo "::notice::FLY_API_TOKEN is not set, so deploy is skipped."
+          fi
+
   # After the tests pass on main: deploy to Fly, but only if the app is online
   # (has at least one machine). A manual run ("Run workflow") always deploys.
   deploy:
-    needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [test, deploy-token]
+    if: needs.deploy-token.outputs.present == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     concurrency:
       group: fly-deploy
       cancel-in-progress: false
     env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       APP: cv-cue-mcp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+          persist-credentials: false
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
       - name: Decide whether to deploy
         id: check
+        shell: bash
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+          BEFORE: ${{ github.event.before }}
         run: |
           go=true
-          if [ -z "$FLY_API_TOKEN" ]; then
-            echo "::warning::FLY_API_TOKEN secret is not set; skipping deploy."
-            go=false
-          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
+          if [ "$FORCE" = "true" ]; then
             echo "Manual run: deploying regardless of state."
-          elif [ "$(flyctl machines list -a "$APP" --json | jq 'length')" = "0" ]; then
-            echo "::notice::Fly is offline (0 machines), so this commit was not deployed. Use Run workflow, or 'fly deploy', to turn it on with the latest code."
-            go=false
           else
-            before="${{ github.event.before }}"
-            if git cat-file -e "${before}^{commit}" 2>/dev/null \
-               && ! git diff --name-only "$before" HEAD | grep -qE '^(src/|Dockerfile$|fly\.toml$|pyproject\.toml$)'; then
+            # Assigned first so that a flyctl failure stops the job instead of looking like "online".
+            machines=$(flyctl machines list -a "$APP" --json | jq 'length')
+            if [ "$machines" = "0" ]; then
+              echo "::notice::Fly is offline (0 machines), so this commit was not deployed. Use Run workflow, or 'fly deploy', to turn it on with the latest code."
+              go=false
+            elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null \
+                && ! git diff --name-only "$BEFORE" HEAD | grep -E '^(src/|Dockerfile$|fly\.toml$|pyproject\.toml$)' >/dev/null; then
               echo "::notice::No server code changed (docs or tooling only); skipped deploy."
               go=false
             fi
@@ -66,7 +98,9 @@ jobs:
           echo "go=$go" >> "$GITHUB_OUTPUT"
       - name: Deploy
         if: steps.check.outputs.go == 'true'
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only -a "$APP"
       - name: Health check
         if: steps.check.outputs.go == 'true'
-        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors https://cv-cue-mcp.fly.dev/healthz
+        run: curl -fsS --retry 6 --retry-delay 5 --retry-all-errors "https://$APP.fly.dev/healthz"

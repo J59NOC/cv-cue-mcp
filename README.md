@@ -72,7 +72,7 @@ Full walkthrough, including the Google OAuth client and backing up the master ke
 
 ```bash
 git clone https://github.com/sharanmahadevan/cv-cue-mcp && cd cv-cue-mcp
-python3.12 -m venv .venv
+python3.14 -m venv .venv
 .venv/bin/pip install .               # '.[dev]' for tests, '.[http]' for HTTP/hosted modes
 cp .env.example .env                  # then fill in your values
 ```

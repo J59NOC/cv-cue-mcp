@@ -18,10 +18,9 @@ from __future__ import annotations
 import asyncio
 import logging
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Self
 
 import httpx
-from typing_extensions import Self
 
 from ...domain.tenancy.credentials import CvcueCredentials
 
