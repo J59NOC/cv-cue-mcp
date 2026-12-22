@@ -16,6 +16,13 @@ class CredentialError(DomainError):
         super().__init__(message, status=status)
 
 
+class UnreadableKeyError(DomainError):
+    """A stored key can't be decrypted, e.g. because the master key was changed."""
+
+    def __init__(self) -> None:
+        super().__init__("The stored key can't be decrypted. Delete this connection and add it again.")
+
+
 @dataclass
 class CvcueCredentials:
     """

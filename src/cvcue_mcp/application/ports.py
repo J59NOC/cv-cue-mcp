@@ -30,6 +30,7 @@ class GatewayPool(Protocol):
     """Logged-in gateways shared between requests (hosted app)."""
 
     async def get(self, creds: CvcueCredentials, tag: str | None = None) -> CvcueGateway: ...
+    def release(self, client: CvcueGateway) -> None: ...      # once per get(), when the request is done
     def forget_connection(self, tag: str) -> None: ...
 
 

@@ -55,8 +55,8 @@ class ConnectionService:
 
     async def test(self, conn: Connection) -> CheckResult:
         """Sign in to CV-CUE with the stored key and remember how it went."""
-        creds = conn.credentials(await asyncio.to_thread(self._connections.key_value, conn))
         try:
+            creds = conn.credentials(await asyncio.to_thread(self._connections.key_value, conn))
             async with self._open_gateway(creds) as gateway:
                 s = await gateway.get("/session")
                 v = await gateway.get("/system/version")

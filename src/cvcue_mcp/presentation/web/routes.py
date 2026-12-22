@@ -254,7 +254,7 @@ class WebRoutes:
             try:
                 f = await _check_csrf(request)
                 await asyncio.to_thread(self.oauth.revoke_client_for_user, user.id, str(f.get("client_id", "")))
-                flash(request, "ok", "Disconnected. That app must be approved again to use your self.connections.")
+                flash(request, "ok", "Disconnected. That app must be approved again to use your connections.")
             except PermissionError as exc:
                 flash(request, "err", str(exc))
         return RedirectResponse("/dashboard", 303)

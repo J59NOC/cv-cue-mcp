@@ -105,6 +105,10 @@ class CvcueClient:
     def base_url(self) -> str:
         return self._creds.base_url
 
+    @property
+    def logged_in(self) -> bool:
+        return self._logged_in
+
     # ------------------------------------------------------------------
     # Lifecycle
     # ------------------------------------------------------------------

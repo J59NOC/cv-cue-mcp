@@ -116,8 +116,6 @@ def main() -> None:
         if find_spec("uvicorn") is None:
             sys.exit("ERROR: uvicorn is required for HTTP mode.\n"
                      "Install it with: pip install 'cv-cue-mcp[http]'")
-        mcp.settings.host = cfg.http_host
-        mcp.settings.port = cfg.http_port
         mcp.run(transport="streamable-http")
     else:
         mcp.run(transport="stdio")

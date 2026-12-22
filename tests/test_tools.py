@@ -273,3 +273,27 @@ async def test_execute_rejects_a_query_string_in_the_path(path: str) -> None:
     d = await call(mcp, "cvcue_api_execute", {"method": "DELETE", "path": path})
     assert not d["ok"]
     assert "query_params" in d["message"]
+
+
+@pytest.mark.usefixtures("mock_client")
+async def test_http_sessions_share_the_client() -> None:
+    """Over HTTP every MCP session enters the lifespan; one ending must not break the others."""
+    mcp = create_server(ServerConfig(credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V")))
+    async with create_connected_server_and_client_session(mcp) as first:
+        assert (await call(mcp, "cvcue_list_locations"))["ok"]          # a second session, now closed
+        r = await first.call_tool("cvcue_list_locations", {})
+        assert json.loads(r.content[0].text)["ok"]
+    assert (await call(mcp, "cvcue_list_locations"))["ok"]              # and a new one after the last ended
+
+
+@pytest.mark.parametrize(("host", "status"), [("127.0.0.1", 421), ("0.0.0.0", 200)])  # noqa: S104 - what's tested
+async def test_http_host_decides_which_host_headers_are_accepted(host: str, status: int) -> None:
+    mcp = create_server(ServerConfig(
+        credentials=CvcueCredentials(base_url=BASE, key_id="K", key_value="V"), http_host=host))
+    app = mcp.streamable_http_app()
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://192.168.1.10:8000") as http:
+        r = await http.post("/mcp", json=init, headers={"Accept": "application/json, text/event-stream"})
+        assert r.status_code == status
