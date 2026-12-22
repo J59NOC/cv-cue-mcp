@@ -60,6 +60,8 @@ Also new:
   every earlier note.
 - Lists that span several pages are read to the end even if CV-CUE returns smaller pages than
   asked for. `cvcue_client_health_summary` says when its result is `truncated`.
+- If Launchpad has no server for the customer ID you gave, you get an error. Another customer's server
+  used to be picked. A Launchpad answer that isn't JSON is reported as an outage.
 - `cvcue_find_client` finds clients by IPv6 address, `cvcue_troubleshoot_client` no longer reports
   "not found" when the lookup itself failed, and APs that ignored their configuration count as
   having a problem. Radios inside an AP include noise floor, band and retry rate.

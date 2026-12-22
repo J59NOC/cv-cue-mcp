@@ -65,7 +65,8 @@ def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> di
 def _pick_service(entries: list[dict], cid: str) -> tuple[str, str]:
     """
     (server URL, customer ID) of the Wireless Manager service to use: the customer's own if cid is set,
-    else the first. For multi-customer keys, service_url can carry the customer as "?CID=...".
+    else the first. For multi-customer keys, service_url can carry the customer as "?CID=...". One that
+    names no customer can serve any; one that names another customer is never used.
     """
     found = []
     for entry in entries:
@@ -78,7 +79,15 @@ def _pick_service(entries: list[dict], cid: str) -> tuple[str, str]:
         raise GatewayAuthError(
             "Launchpad lists no CV-CUE Wireless Manager service for this key; set CVCUE_BASE_URL.",
         )
-    return next((s for s in found if cid and s[1] == cid), found[0])
+    if not cid:
+        return found[0]
+    match = next((s for s in found if s[1] == cid), None) or next((s for s in found if not s[1]), None)
+    if match is None:
+        raise GatewayAuthError(
+            f"Launchpad lists no CV-CUE service for customer {cid}, only for {', '.join(s[1] for s in found)}. "
+            "Check the customer ID.",
+        )
+    return match
 
 
 class CvcueClient:
@@ -203,7 +212,7 @@ class CvcueClient:
         if not self._base_url or self._url_suspect:
             try:
                 await self._discover_base_url()
-            except httpx.HTTPError as exc:
+            except (httpx.HTTPError, ValueError) as exc:        # ValueError: the answer isn't JSON
                 raise GatewayUnavailableError(f"Launchpad lookup failed: {exc}") from exc
         try:
             resp = await http.post(

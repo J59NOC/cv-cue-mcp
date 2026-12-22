@@ -193,6 +193,7 @@ async def test_concurrent_401s_trigger_one_relogin() -> None:
     ("", ["https://a.example.com?CID=77"], ("a.example.com", "77")),
     ("88", ["https://a.example.com?CID=77", "https://b.example.com/?CID=88"], ("b.example.com", "88")),
     ("99", ["https://a.example.com"], ("a.example.com", "99")),
+    ("99", ["https://a.example.com?CID=77", "https://b.example.com"], ("b.example.com", "99")),
 ])
 async def test_launchpad_service_url_with_customer_id(cid: str, urls: list[str], expected: tuple) -> None:
     login_types = {}
@@ -210,6 +211,22 @@ async def test_launchpad_service_url_with_customer_id(cid: str, urls: list[str],
     async with CvcueClient(creds(base_url="", cid=cid), transport=httpx.MockTransport(handler)) as c:
         assert await c.get("/x") == {"host": expected[0], "path": "/wifi/api/x", "cid": expected[1]}
     assert login_types == {"launchpad.wifi.arista.com": "apiKeyCredentials", expected[0]: "apikeycredentials"}
+
+
+async def test_another_customers_server_is_never_used() -> None:
+    urls = ["a.example.com?CID=77"]
+    async with CvcueClient(creds(base_url="", cid="99"), transport=launchpad({}, [], urls)) as c:
+        with pytest.raises(GatewayAuthError, match="customer 99, only for 77"):
+            await c.get("/x")
+        assert not c.base_url
+
+
+async def test_launchpad_answering_with_html_is_an_outage() -> None:
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text="<html>Maintenance</html>"))
+    async with CvcueClient(creds(base_url=""), transport=transport) as c:
+        with pytest.raises(GatewayUnavailableError, match="Launchpad lookup failed"):
+            await c.get("/x")
+        assert not c.auth_failed
 
 
 async def test_session_expiring_during_retries_still_gets_its_retry(monkeypatch: pytest.MonkeyPatch) -> None:
