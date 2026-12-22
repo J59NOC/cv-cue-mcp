@@ -44,12 +44,24 @@ def _is_secret_header(record: dict) -> bool:
     return isinstance(record.get("values"), list) and bool(_SECRET_HEADER.search(str(record.get("key", ""))))
 
 
+def _mask_all(value: Any) -> Any:
+    """Mask every non-empty string at any depth, for a secret whose shape the spec doesn't give."""
+    if isinstance(value, dict):
+        return {k: _mask_all(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_all(v) for v in value]
+    return _mask(value)
+
+
 def redact(data: Any) -> Any:
     """Recursively replace the string values of secret-looking keys."""
     if isinstance(data, dict):
         secret_header = _is_secret_header(data)
+        # Profile overrides: {"key": "SECURITY_PSK_PASSPHRASE", "value": ...}
+        secret_override = is_secret_key(str(data.get("key", "")))
         return {
-            k: _mask(v) if is_secret_key(str(k)) or (secret_header and k == "values") else redact(v)
+            k: _mask_all(v) if secret_override and k == "value"
+            else _mask(v) if is_secret_key(str(k)) or (secret_header and k == "values") else redact(v)
             for k, v in data.items()
         }
     if isinstance(data, list):

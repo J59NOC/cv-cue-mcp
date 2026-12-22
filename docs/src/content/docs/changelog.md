@@ -47,7 +47,8 @@ Also new:
   modules. Two operations are new (`POST /manageddevices/aps/bleminor` and the EST CA certificate
   sync), and Arista removed 13 (the Aruba and Cisco integrations and `POST /layouts/spm`).
 - More secrets are masked: WEP keys, shared keys, SNMP community strings, bearer tokens and
-  webhook authorization headers used to come back in clear text.
+  webhook authorization headers used to come back in clear text. So did passphrases and sensor
+  passwords overridden for a location (`/deviceconfiguration/profileoverrides`).
 - `cvcue_api_execute` refuses a query string inside `path`. It used to be dropped silently, so the
   call sent could differ from the one previewed. Use `query_params`.
 - `cvcue_query_events` applies `severity` and `text` to the whole time window, not just the newest
