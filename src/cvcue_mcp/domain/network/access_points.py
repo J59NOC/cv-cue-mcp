@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from .locations import loc_id, with_flat_location
 from .records import counts, pick
+from .timestamps import TimeWindow, epoch_ms
 
 AP_FIELDS = (
     "boxId", "name", "macaddress", "ipAddress", "model", "softwareVersion", "active",
@@ -18,6 +19,8 @@ RADIO_FIELDS = (
     "channelSelectionMode", "active", "clientCount", "noise", "rfUtilization", "frequencyBand",
     "noiseFloor", "operatingBand", "retryRate", "worstClientRssi",
 )
+
+_RECENT_CRASH_HOURS = 7 * 24     # CV-CUE keeps the time of the last crash for good
 
 
 @dataclass(frozen=True)
@@ -33,11 +36,17 @@ class AccessPoint:
         return int(self.record.get("assocCount") or 0)
 
     @property
+    def crashed_recently(self) -> bool:
+        crashed = epoch_ms(self.record.get("lastCrashedTime"))
+        return crashed is not None and crashed >= TimeWindow.last_hours(_RECENT_CRASH_HOURS).start_ms
+
+    @property
     def has_problem(self) -> bool:
         r = self.record
         statuses = f"{r.get('deviceConfigStatus', '')} {r.get('configPushStatus', '')}".upper()
         return bool(
-            r.get("lowPowerSupply")
+            self.crashed_recently
+            or r.get("lowPowerSupply")
             or str(r.get("anyTunnelsDown", "")).upper() == "YES"
             or "FAIL" in statuses
             or "ERROR" in statuses

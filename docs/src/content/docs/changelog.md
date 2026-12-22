@@ -46,6 +46,8 @@ Also new:
 - The bundled CV-CUE API spec now matches Arista's current release: 602 operations across 24
   modules. Two operations are new (`POST /manageddevices/aps/bleminor` and the EST CA certificate
   sync), and Arista removed 13 (the Aruba and Cisco integrations and `POST /layouts/spm`).
+- `cvcue_ap_health_summary` lists APs that crashed in the last 7 days among those with problems, as its
+  description already said.
 - More secrets are masked: WEP keys, shared keys, SNMP community strings, bearer tokens and
   webhook authorization headers used to come back in clear text. So did passphrases and sensor
   passwords overridden for a location (`/deviceconfiguration/profileoverrides`).

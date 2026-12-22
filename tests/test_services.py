@@ -108,6 +108,17 @@ def test_ap_radio_fields_and_ignored_config() -> None:
     assert not AccessPoint({"configPushStatus": "APPLIED"}).has_problem
 
 
+@pytest.mark.parametrize(("days_ago", "problem"), [(1, True), (6, True), (8, False), (400, False)])
+def test_only_a_recent_crash_is_a_problem(days_ago: int, problem: object) -> None:
+    crashed = int((time.time() - days_ago * 86400) * 1000)
+    assert AccessPoint({"lastCrashedTime": crashed}).has_problem is problem
+
+
+@pytest.mark.parametrize("never", [None, 0, -1])
+def test_an_ap_that_never_crashed_has_no_problem(never: int | None) -> None:
+    assert not AccessPoint({"lastCrashedTime": never}).has_problem
+
+
 @pytest.mark.parametrize(("count", "total", "truncated"), [(1200, 1200, False), (5400, 5000, True)])
 async def test_event_summary_counts_the_window(count: int, total: int, truncated: object) -> None:
     gw = FakeGateway(paged("eventList", events(count, high_from=1000)))
