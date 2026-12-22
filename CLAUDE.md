@@ -6,6 +6,28 @@ MCP server for Arista CV-CUE. It runs in two places from this one codebase:
 - **Fly.io**: `https://cv-cue-mcp.fly.dev` (hosted sign-in app + `/mcp`). claude.ai's custom connector
   (also used from Claude Code and Codex) uses it.
 
+## Code layout (`src/cvcue_mcp/`)
+
+Layered (DDD style); dependencies only point inwards, and `tests/test_architecture.py` enforces it.
+
+- `domain/`: concepts and rules, no frameworks or I/O. `network/` (APs, clients, locations, events...),
+  `catalog/` (API spec, caveats, notes), `safety/` (redaction, write guard), `tenancy/` (credentials, accounts).
+- `application/`: one service per area, using the ports in `ports.py`. Every write goes through `WriteGate`.
+- `infrastructure/`: adapters for CV-CUE, SQLite, files and Google.
+- `presentation/`: `mcp/` (thin tools, prompts) and `web/` (browser routes, OAuth, middleware).
+
+Outside the four layers: `config/` (settings from the environment) and `bootstrap/` (wires it all
+together: `local.py`, `hosted.py`).
+
+CV-CUE records stay plain dicts so unknown fields survive; domain classes wrap them.
+New tool: domain rule if any → service method → thin function in `presentation/mcp/tools/` → `registry.py`.
+
+## Linting
+
+Ruff runs with every rule on. Fix the code instead of adding `noqa`; keep `noqa` for cases the code can't
+avoid, with the reason. If a rule needs many exceptions, or only adds complexity without making the code
+safer, disable it in `pyproject.toml` with the reason.
+
 ## How changes ship (automatic once committed)
 
 1. Make the change, then check it: `.venv312/bin/ruff check src tests scripts` and

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Download the CV-CUE OpenAPI specs from the public Arista API portal and merge the
 latest version of every module into one OpenAPI 3 document.
@@ -20,8 +19,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import urllib.request
 from pathlib import Path
+
+import httpx
 
 PORTAL = "https://apihelp.wifi.arista.com/data/wm"
 METHODS = ("get", "post", "put", "patch", "delete")
@@ -29,9 +29,8 @@ DEFAULT_OUT = Path(__file__).resolve().parent.parent / "src" / "cvcue_mcp" / "sp
 
 
 def _get_json(url: str) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "cv-cue-mcp-spec-fetcher"})
-    with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed https URL
-        return json.load(resp)
+    resp = httpx.get(url, headers={"User-Agent": "cv-cue-mcp-spec-fetcher"}, timeout=60, follow_redirects=True)
+    return resp.raise_for_status().json()
 
 
 def latest_modules(root: dict) -> dict[str, dict]:

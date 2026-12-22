@@ -30,7 +30,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
+from importlib.util import find_spec
 
 
 def _parse_args() -> argparse.Namespace:
@@ -52,9 +54,17 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def _run_hosted(args: argparse.Namespace) -> None:
-    import os
+class _StripQuery(logging.Filter):
+    """Keep OAuth codes and request ids out of access logs: log paths only."""
 
+    def filter(self, record: logging.LogRecord) -> bool:
+        match record.args:         # uvicorn logs (client, method, path, HTTP version, status)
+            case (client, method, str(path), *rest):
+                record.args = (client, method, path.split("?", 1)[0], *rest)
+        return True
+
+
+def _run_hosted(args: argparse.Namespace) -> None:
     logging.basicConfig(
         level=getattr(logging, (args.log_level or os.environ.get("LOG_LEVEL", "INFO")).upper(), logging.INFO),
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -63,22 +73,13 @@ def _run_hosted(args: argparse.Namespace) -> None:
     try:
         import uvicorn
     except ImportError:
-        print("ERROR: hosted mode needs uvicorn: pip install 'cv-cue-mcp[http]'", file=sys.stderr)
-        sys.exit(1)
-    from .hosted import build_app
-
-    class _StripQuery(logging.Filter):
-        """Keep OAuth codes and request ids out of access logs: log paths only."""
-
-        def filter(self, record: logging.LogRecord) -> bool:
-            if isinstance(record.args, tuple) and len(record.args) >= 3 and isinstance(record.args[2], str):
-                record.args = (*record.args[:2], record.args[2].split("?", 1)[0], *record.args[3:])
-            return True
+        sys.exit("ERROR: hosted mode needs uvicorn: pip install 'cv-cue-mcp[http]'")
+    from .bootstrap.hosted import build_app
 
     logging.getLogger("uvicorn.access").addFilter(_StripQuery())
     uvicorn.run(
         build_app(),
-        host=args.host or os.environ.get("MCP_HTTP_HOST", "0.0.0.0"),
+        host=args.host or os.environ.get("MCP_HTTP_HOST", "0.0.0.0"),  # noqa: S104 - a public server in a container
         port=args.port or int(os.environ.get("PORT") or os.environ.get("MCP_HTTP_PORT") or 8080),
         proxy_headers=True,
         forwarded_allow_ips="*",
@@ -89,13 +90,11 @@ def _run_hosted(args: argparse.Namespace) -> None:
 def main() -> None:
     args = _parse_args()
 
-    import os
-
     if args.hosted or os.environ.get("MCP_TRANSPORT", "").lower() == "hosted":
         _run_hosted(args)
         return
 
-    from .config import load_config
+    from .config.local import load_config
 
     cfg = load_config()
     logging.basicConfig(
@@ -109,20 +108,14 @@ def main() -> None:
         cfg.http_host = args.host or cfg.http_host
         cfg.http_port = args.port or cfg.http_port
 
-    from .server import create_server
+    from .bootstrap.local import create_server
 
     mcp = create_server(cfg)
 
     if cfg.transport == "http":
-        try:
-            import uvicorn  # noqa: F401
-        except ImportError:
-            print(
-                "ERROR: uvicorn is required for HTTP mode.\n"
-                "Install it with: pip install 'cv-cue-mcp[http]'",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+        if find_spec("uvicorn") is None:
+            sys.exit("ERROR: uvicorn is required for HTTP mode.\n"
+                     "Install it with: pip install 'cv-cue-mcp[http]'")
         mcp.settings.host = cfg.http_host
         mcp.settings.port = cfg.http_port
         mcp.run(transport="streamable-http")
