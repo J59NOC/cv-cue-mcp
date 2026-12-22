@@ -19,12 +19,15 @@ _SECRET_KEY_ENDINGS = (
     "wepkey", "sharedkey", "communitystring", "bearertoken", "authtoken", "authorizationkey", "certificatekey",
     "remindmelatertoken",
 )
+# Matched exactly: pagingSessionId is needed to read the next page. Test and capture sessions have integer
+# IDs, which stay visible; only the login session's is a string.
+_SECRET_KEYS = ("sessionid",)
 _SECRET_HEADER = re.compile(r"auth|token|secret|passw|cookie|api[-_]?key", re.IGNORECASE)
 
 
 def is_secret_key(key: str) -> bool:
     k = key.lower().replace("_", "")
-    return k.endswith(_SECRET_KEY_ENDINGS) or any(part in k for part in _SECRET_KEY_PARTS)
+    return k in _SECRET_KEYS or k.endswith(_SECRET_KEY_ENDINGS) or any(part in k for part in _SECRET_KEY_PARTS)
 
 
 def _mask(value: Any) -> Any:
