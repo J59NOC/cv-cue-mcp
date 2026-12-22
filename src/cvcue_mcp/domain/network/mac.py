@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import re
+
 from ..errors import DomainError
 
 _DIGITS = 12
-_HEX = set("0123456789ABCDEF")
-
-
-def _bare(value: str) -> str:
-    return "".join(ch for ch in value.strip() if ch not in ":-. ").upper()
+# The grouping matters: 192.168.100.101 and fe80::1234:5678 also have 12 hex digits
+_NOTATION = re.compile(
+    r"[0-9A-F]{2}([-:. ]?)(?:[0-9A-F]{2}\1){4}[0-9A-F]{2}"      # AA:BB:CC:DD:EE:FF, AABBCCDDEEFF
+    r"|[0-9A-F]{4}([-:.])[0-9A-F]{4}\2[0-9A-F]{4}"              # AABB.CCDD.EEFF
+    r"|[0-9A-F]{6}[-:][0-9A-F]{6}",                             # AABBCC-DDEEFF
+    re.IGNORECASE,
+)
 
 
 class MacAddress(str):
@@ -20,14 +24,13 @@ class MacAddress(str):
     @staticmethod
     def is_valid(value: str) -> bool:
         """True for a 12-hex-digit MAC in any common notation (colons, dashes, dots or none)."""
-        bare = _bare(value)
-        return len(bare) == _DIGITS and set(bare) <= _HEX
+        return _NOTATION.fullmatch(value.strip()) is not None
 
     @classmethod
     def parse(cls, value: str) -> MacAddress:
         if not cls.is_valid(value):
             raise DomainError(f"'{value}' is not a MAC address (expected 12 hex digits, e.g. AA:BB:CC:DD:EE:FF)")
-        bare = _bare(value)
+        bare = re.sub(r"[-:. ]", "", value.strip()).upper()
         return cls(":".join(bare[i:i + 2] for i in range(0, _DIGITS, 2)))
 
     @classmethod

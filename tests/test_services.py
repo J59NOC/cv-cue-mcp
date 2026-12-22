@@ -81,6 +81,13 @@ async def test_ipv6_clients_are_searched_by_their_own_field() -> None:
     assert (await service.find("2001:db8::1"))["matched_on"] == "ipv6addresses"
 
 
+@pytest.mark.parametrize(("ip", "field"), [("192.168.100.101", "ipaddress"), ("fe80::1234:5678", "ipv6addresses")])
+async def test_ip_addresses_with_twelve_digits_are_searched_as_ips(ip: str, field: str) -> None:
+    gw = FakeGateway(lambda _p, q: {"clientList": [{"macAddress": MAC}] if q.get(field) == [ip] else []})
+    service = ClientService(as_caller(gw), WriteGate(as_caller(gw)))
+    assert (await service.find(ip))["matched_on"] == field
+
+
 async def test_failed_client_lookup_is_not_reported_as_not_found() -> None:
     def reply(path: str, _q: dict) -> Any:
         if path == "/clients":
