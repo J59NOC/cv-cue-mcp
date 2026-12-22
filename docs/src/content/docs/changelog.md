@@ -3,6 +3,11 @@ title: What's new
 description: Changes to CV-CUE MCP.
 ---
 
+## December 2026
+
+- CV-CUE MCP now needs Python 3.14 or later. To update a local install, recreate its virtual
+  environment with Python 3.14.
+
 ## November 2026
 
 ### QA fixes, round 2

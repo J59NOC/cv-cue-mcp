@@ -4,7 +4,7 @@ import json
 import os
 import re
 import secrets
-from typing import Any
+from typing import Any, Self
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -13,7 +13,6 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from pytest_httpx import HTTPXMock
 from starlette.datastructures import Headers
-from typing_extensions import Self
 
 from cvcue_mcp.bootstrap.hosted import build_app
 from cvcue_mcp.config.hosted import HostedSettings

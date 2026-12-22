@@ -17,12 +17,14 @@ else
 fi
 
 # Refresh the local copy for Claude Desktop in the background (takes ~15 s).
-venv="$root/.venv312"
+venv="$root/.venv314"
 if [ -x "$venv/bin/pip" ]; then
   log="$root/.git/post-commit-install.log"
   ( cd "$root" && "$venv/bin/pip" install -q --disable-pip-version-check ".[http]" >"$log" 2>&1 \
       && echo "ok $(git rev-parse --short HEAD) $(date)" >>"$log" \
       || echo "FAILED $(date)" >>"$log" ) &
   echo "post-commit: updating the local install in the background. Quit and reopen Claude Desktop to load it."
+else
+  echo "post-commit: $venv not found, so the local install was not updated." >&2
 fi
 exit 0
