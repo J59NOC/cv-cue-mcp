@@ -179,6 +179,20 @@ async def test_local_write_guard_and_file_notes(tmp_path: Path) -> None:
     assert d["data"]["your_notes"][0]["note"].startswith("active=true")
 
 
+@pytest.mark.parametrize("content", ['[{"id": "n_1", "note": "keep me"},]', '{"notes": []}', '[{"id": "n_1"}]'])
+async def test_a_damaged_notes_file_is_not_overwritten(tmp_path: Path, content: str) -> None:
+    path = tmp_path / "notes.json"
+    path.write_text(content, encoding="utf-8")
+    mcp = server(notes_path=str(path))
+    endpoint = {"path": "/manageddevices/aps"}
+    d = await call(mcp, "cvcue_save_endpoint_note", {**endpoint, "method": "GET", "note": "a new note"})
+    assert d["status"] == "error"
+    assert "notes.json" in d["message"]
+    assert (await call(mcp, "cvcue_delete_endpoint_note", {"note_id": "n_1"}))["status"] == "error"
+    assert path.read_text(encoding="utf-8") == content
+    assert (await call(mcp, "cvcue_api_schema", endpoint))["data"]["your_notes"] == []
+
+
 def test_find_created_nested_under_non_root_parent() -> None:
     def lid(n: int) -> dict:
         return {"type": "locallocationid", "id": n}
