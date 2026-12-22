@@ -5,7 +5,7 @@ Unified Edge), Arista's cloud-managed Wi-Fi platform.
 
 - **30 curated tools** for day-to-day work: APs, clients, SSIDs, locations, events, WIPS/rogues,
   troubleshooting, switches
-- **4 discovery tools** that open up the **whole CV-CUE REST API** (613 operations across 24
+- **4 discovery tools** that open up the **whole CV-CUE REST API** (602 operations across 24
   modules) without registering hundreds of tools
 - **6 workflow prompts** in Claude's + menu: RF health review, client deep-dive, can't-connect
   diagnosis, site as-built document, rogue AP review, configuration audit

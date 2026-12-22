@@ -1,9 +1,9 @@
 ---
 title: Curated tools and API discovery
-description: Why CV-CUE MCP exposes 38 tools instead of 613, and how Claude finds and calls any CV-CUE endpoint.
+description: Why CV-CUE MCP exposes 38 tools instead of 602, and how Claude finds and calls any CV-CUE endpoint.
 ---
 
-The CV-CUE REST API has **613 operations across 24 modules**. Exposing one MCP tool per
+The CV-CUE REST API has **602 operations across 24 modules**. Exposing one MCP tool per
 operation would swamp the model: the tool list alone would fill much of the context window, and
 no model can pick reliably from hundreds of similar names.
 

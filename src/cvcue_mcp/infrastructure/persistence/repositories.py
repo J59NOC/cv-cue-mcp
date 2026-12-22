@@ -7,12 +7,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import sqlite3
 import time
 
+from cryptography.exceptions import InvalidTag
+
 from ...domain.tenancy.accounts import Connection, User, default_of
+from ...domain.tenancy.credentials import UnreadableKeyError
 from .cipher import Cipher
 from .database import Database, new_id
+
+log = logging.getLogger(__name__)
 
 
 def token_hash(token: str) -> str:
@@ -47,15 +53,24 @@ class SqliteConnections:
         self._cipher = cipher
 
     def upgrade_encryption(self) -> int:
-        """Re-encrypt any v1 key values with per-record derived keys. Returns how many changed."""
-        changed = 0
+        """
+        Re-encrypt any v1 key values with per-record derived keys. Returns how many changed.
+        Keys that can't be decrypted are left as they are, so one bad record can't stop the server.
+        """
+        changed = unreadable = 0
         for r in self._db.query("SELECT id, user_id, key_value_enc FROM connections"):
             aad = f"{r['user_id']}:{r['id']}"
-            plain, version = self._cipher.decrypt_versioned(r["key_value_enc"], aad)
+            try:
+                plain, version = self._cipher.decrypt_versioned(r["key_value_enc"], aad)
+            except InvalidTag:
+                unreadable += 1
+                continue
             if version != Cipher.V2:
                 self._db.execute("UPDATE connections SET key_value_enc = ? WHERE id = ?",
                                  (self._cipher.encrypt(plain, aad), r["id"]))
                 changed += 1
+        if unreadable:
+            log.error("%d stored key(s) can't be decrypted: was CVCUE_MASTER_KEY changed?", unreadable)
         return changed
 
     @staticmethod
@@ -102,7 +117,10 @@ class SqliteConnections:
     def key_value(self, conn: Connection) -> str:
         rows = self._db.query("SELECT key_value_enc FROM connections WHERE id = ? AND user_id = ?",
                               (conn.id, conn.user_id))
-        return self._cipher.decrypt(rows[0]["key_value_enc"], aad=f"{conn.user_id}:{conn.id}")
+        try:
+            return self._cipher.decrypt(rows[0]["key_value_enc"], aad=f"{conn.user_id}:{conn.id}")
+        except InvalidTag as exc:
+            raise UnreadableKeyError from exc
 
     def set_default(self, user_id: str, conn_id: str) -> bool:
         if not self.get(user_id, conn_id):

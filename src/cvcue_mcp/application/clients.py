@@ -35,7 +35,9 @@ class ClientService:
         q = query.strip()
         if MacAddress.is_valid(q):
             attempts = [("macaddress", MacAddress.parse(q))]
-        elif q.count(".") == _IPV4_DOTS or ":" in q:
+        elif ":" in q:
+            attempts = [("ipv6addresses", q), ("ipaddress", q)]
+        elif q.count(".") == _IPV4_DOTS:
             attempts = [("ipaddress", q)]
         else:
             attempts = [("username", q), ("devicename", q)]
@@ -46,8 +48,9 @@ class ClientService:
         raise DomainError(f"No client found for '{query}' (searched {', '.join(f for f, _ in attempts)})")
 
     async def health_summary(self, location_id: int | None) -> dict:
-        rows, _ = await fetch_all(self._gateway(), "/clients", {"locationid": location_id, "activestatus": True})
-        return client_health([WifiClient(r) for r in rows])
+        rows, total = await fetch_all(
+            self._gateway(), "/clients", {"locationid": location_id, "activestatus": True})
+        return {**client_health([WifiClient(r) for r in rows]), "truncated": len(rows) < total}
 
     async def association_history(self, mac_address: str) -> dict:
         mac = MacAddress.parse(mac_address)

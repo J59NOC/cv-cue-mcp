@@ -1,7 +1,7 @@
 """
 API discovery + execute tools (code mode).
 
-Gives the LLM the FULL CV-CUE API (613 operations across 24 modules) without
+Gives the LLM the FULL CV-CUE API (602 operations across 24 modules) without
 registering hundreds of tools:
 
   1. cvcue_api_modules  → browse modules (aps, clients, configuration, ...)

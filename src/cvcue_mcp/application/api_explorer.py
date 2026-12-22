@@ -29,12 +29,15 @@ def _shape(data: Any) -> Any:
 
 def _resolve_path(path: str, path_params: dict | None) -> str:
     resolved = path.strip()
+    if "?" in resolved or "#" in resolved:
+        # httpx would drop it, so the call sent would differ from the one previewed and approved
+        raise DomainError(f"Invalid API path '{resolved}': put the query string in query_params instead.")
     for key, val in (path_params or {}).items():
         # encode so a value can't add path segments or a query string (':' kept for MACs)
         resolved = resolved.replace(f"{{{key}}}", quote(str(val), safe=":"))
     if "{" in resolved:
         raise DomainError(f"Unresolved path placeholders in {resolved} — supply path_params.")
-    segments = resolved.split("?")[0].split("/")
+    segments = resolved.split("/")
     if not resolved.startswith("/") or "//" in resolved or any(seg in (".", "..") for seg in segments):
         raise DomainError(
             f"Invalid API path '{resolved}': use a path from cvcue_api_search, e.g. '/manageddevices/aps'.")

@@ -19,7 +19,7 @@ class FileNotes:
 
     def _load(self) -> list[dict[str, Any]]:
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(self.path.read_text(encoding="utf-8"))
             return data if isinstance(data, list) else []
         except (FileNotFoundError, ValueError):
             return []
@@ -27,7 +27,7 @@ class FileNotes:
     def _save(self, notes: list[dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(notes, indent=1))
+        tmp.write_text(json.dumps(notes, indent=1), encoding="utf-8")
         tmp.replace(self.path)
 
     def list(self, method: str, path: str) -> list[dict[str, Any]]:

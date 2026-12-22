@@ -19,6 +19,7 @@ import asyncio
 import logging
 from http import HTTPStatus
 from typing import Any, Self
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
@@ -68,6 +69,25 @@ def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> di
     }
 
 
+def _pick_service(entries: list[dict], cid: str) -> tuple[str, str]:
+    """
+    (server URL, customer ID) of the Wireless Manager service to use: the customer's own if cid is set,
+    else the first. For multi-customer keys, service_url can carry the customer as "?CID=...".
+    """
+    found = []
+    for entry in entries:
+        service = entry.get("service") or {}
+        if service.get("service_type_id") == _WIRELESS_MANAGER and service.get("service_url"):
+            parts = urlsplit(service["service_url"].replace("\\/", "/"))
+            url_cid = parse_qs(parts.query).get("CID", [""])[0]
+            found.append((f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}", url_cid))
+    if not found:
+        raise CvcueAuthError(
+            "Launchpad lists no CV-CUE Wireless Manager service for this key; set CVCUE_BASE_URL.",
+        )
+    return next((s for s in found if cid and s[1] == cid), found[0])
+
+
 class CvcueClient:
     """Async CV-CUE API client."""
 
@@ -84,6 +104,10 @@ class CvcueClient:
     @property
     def base_url(self) -> str:
         return self._creds.base_url
+
+    @property
+    def logged_in(self) -> bool:
+        return self._logged_in
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -128,24 +152,21 @@ class CvcueClient:
         async with httpx.AsyncClient(timeout=30, transport=self._transport) as lp:
             resp = await lp.post(
                 f"{LAUNCHPAD_URL}/session",
-                json=session_body(self._creds, 600),
+                # Launchpad spells the type in camelCase, CV-CUE in lower case (per Arista's API examples)
+                json={**session_body(self._creds, 600), "type": "apiKeyCredentials"},
                 headers={"Accept": "application/json"},
             )
             if resp.status_code in _REJECTED:
                 raise CvcueAuthError(f"Launchpad rejected the API key (HTTP {resp.status_code})")
             resp.raise_for_status()
-            services = (await lp.get(f"{LAUNCHPAD_URL}/services")).json()
+            services = (await lp.get(f"{LAUNCHPAD_URL}/services")).raise_for_status().json()
             try:
                 await lp.delete(f"{LAUNCHPAD_URL}/session")
             except Exception:  # pragma: no cover - best effort
                 log.debug("Launchpad logout failed", exc_info=True)
         entries = (services.get("data") or {}).get("customerServices") or []
-        wm = [e for e in entries if (e.get("service") or {}).get("service_type_id") == _WIRELESS_MANAGER]
-        if not wm:
-            raise CvcueAuthError(
-                "Launchpad lists no CV-CUE Wireless Manager service for this key; set CVCUE_BASE_URL.",
-            )
-        url = wm[0]["service"]["service_url"].replace("\\/", "/").rstrip("/")
+        url, cid = _pick_service(entries, self._creds.cid)
+        self._creds.cid = self._creds.cid or cid
         self._creds.base_url = f"{url}/wifi/api"
         log.info("Discovered CV-CUE base URL via Launchpad: %s", self._creds.base_url)
 
@@ -221,7 +242,7 @@ class CvcueClient:
     ) -> Any:
         """Authenticated request with re-login on 401 and retry on 429/5xx."""
         http = self._started()
-        await self.login()
+        await self.login()            # may discover the customer ID used below
 
         query = {**self._cid_params(), **_clean_params(params)}
         headers = {"Version": str(version)} if version not in (None, "") else {}
@@ -230,7 +251,8 @@ class CvcueClient:
         # provably never reached CV-CUE (connect failure) or was rate-limited (429).
         idempotent = method.upper() != "POST"
 
-        for attempt in range(_MAX_RETRIES):
+        attempt = 0
+        while True:
             may_retry = attempt < _MAX_RETRIES - 1
             gen = self._session_gen
             try:
@@ -241,13 +263,14 @@ class CvcueClient:
                 if not (may_retry and (idempotent or unsent)):
                     raise
                 await asyncio.sleep(_RETRY_BACKOFF[attempt])
+                attempt += 1
                 continue
 
             if resp.status_code == HTTPStatus.UNAUTHORIZED and not relogged:
                 log.info("Session expired — re-authenticating")
                 relogged = True
                 await self.login(force=True, stale_gen=gen)
-                continue
+                continue            # not counted as an attempt: the request itself hasn't been tried yet
 
             limited = resp.status_code == HTTPStatus.TOO_MANY_REQUESTS
             if limited or resp.is_server_error:
@@ -257,10 +280,9 @@ class CvcueClient:
                 )
                 if may_retry and (idempotent or limited):
                     await asyncio.sleep(_RETRY_BACKOFF[attempt])
+                    attempt += 1
                     continue
             return _decode(resp, method, path)
-
-        raise CvcueAPIError(0, method, path, "Max retries exceeded")
 
     async def get(self, path: str, **kw: Any) -> Any:
         return await self.request("GET", path, **kw)

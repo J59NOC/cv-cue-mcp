@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import hashlib
 import json
@@ -18,8 +19,9 @@ from cvcue_mcp.bootstrap.hosted import build_app
 from cvcue_mcp.config.hosted import HostedSettings
 from cvcue_mcp.domain.safety import write_guard
 from cvcue_mcp.domain.safety.redaction import REDACTED
-from cvcue_mcp.domain.tenancy.credentials import CredentialError, CvcueCredentials, check_base_url
+from cvcue_mcp.domain.tenancy.credentials import CredentialError, CvcueCredentials, UnreadableKeyError, check_base_url
 from cvcue_mcp.infrastructure.cvcue.client import CvcueClient
+from cvcue_mcp.infrastructure.cvcue.pool import ClientPool
 from cvcue_mcp.infrastructure.persistence.cipher import Cipher
 from cvcue_mcp.infrastructure.persistence.database import Database
 from cvcue_mcp.infrastructure.persistence.repositories import SqliteConnections, SqliteUsers
@@ -197,7 +199,7 @@ def test_wrong_master_key_cannot_decrypt() -> None:
     u = SqliteUsers(db).upsert("g", "a@x", None)
     c = SqliteConnections(db, Cipher(Cipher.generate_key())).add(u.id, name="HQ", key_id="KID", key_value="secret")
     st = SqliteConnections(db, Cipher(Cipher.generate_key()))
-    with pytest.raises(InvalidTag):
+    with pytest.raises(UnreadableKeyError):
         st.key_value(c)
 
 
@@ -548,3 +550,50 @@ def test_cipher_per_record_keys_and_v1_upgrade() -> None:
     assert blob[0] == 2
     assert store.key_value(conn) == "secret-v"
     assert conn.write_guard is True
+
+
+async def test_pool_keeps_clients_open_while_requests_use_them() -> None:
+    def key(n: int) -> CvcueCredentials:
+        return CvcueCredentials(base_url=BASE, key_id=f"K{n}", key_value="v")
+
+    pool = ClientPool(max_clients=2)
+    busy = await pool.get(key(1), tag="c1")
+    await busy.get("/system/version")
+    pool.forget_connection("c1")                      # e.g. writes toggled on the dashboard
+    await asyncio.sleep(0)
+    assert await busy.get("/system/version")
+    again = await pool.get(key(1), tag="c1")
+    assert again is not busy                          # retired clients aren't handed out again
+    pool.release(busy)
+    await asyncio.sleep(0.01)
+    with pytest.raises(RuntimeError, match="not started"):
+        await busy.get("/system/version")             # closed once its last request ended
+
+    await again.get("/system/version")
+    pool.release(again)
+    for n in range(2, 6):                             # keys that never signed in are evicted first
+        pool.release(await pool.get(key(n)))
+    assert await pool.get(key(1)) is again
+    await pool.close()
+
+
+async def test_requests_release_their_client() -> None:
+    async with Hosted(settings()) as h:
+        await h.call("cvcue_server_info", auth="K1:v", **{"X-CVCUE-Base-URL": BASE})
+        assert len(h.app.state.pool) == 1
+        assert h.app.state.pool.in_use == 0
+
+
+async def test_unreadable_key_does_not_stop_the_server() -> None:
+    async with Hosted(settings()) as h:
+        await h.dev_login()
+        await h.add_connection()
+        tok = await h.oauth()
+        h.app.state.db.execute("UPDATE connections SET key_value_enc = zeroblob(60)")
+        assert h.app.state.connections.upgrade_encryption() == 0
+        d = await h.call("cvcue_server_info", auth=tok["access_token"])
+        assert "can't be decrypted" in d["message"]
+        cid = h.app.state.db.query("SELECT id FROM connections")[0]["id"]
+        page = (await h.http.get("/dashboard")).text
+        await h.http.post(f"/connections/{cid}/test", data={"csrf": h.csrf(page)})
+        assert "can&#x27;t be decrypted" in (await h.http.get("/dashboard")).text

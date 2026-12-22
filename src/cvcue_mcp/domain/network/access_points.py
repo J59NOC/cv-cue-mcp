@@ -16,6 +16,7 @@ AP_FIELDS = (
 RADIO_FIELDS = (
     "radioId", "macaddress", "protocol", "channel", "channelWidth", "txPower", "txPowerMode",
     "channelSelectionMode", "active", "clientCount", "noise", "rfUtilization", "frequencyBand",
+    "noiseFloor", "operatingBand", "retryRate", "worstClientRssi",
 )
 
 
@@ -40,6 +41,7 @@ class AccessPoint:
             or str(r.get("anyTunnelsDown", "")).upper() == "YES"
             or "FAIL" in statuses
             or "ERROR" in statuses
+            or "CONFIG_IGNORED" in statuses
             or r.get("missingVlansDetected"),
         )
 

@@ -52,6 +52,8 @@ class CredentialMiddleware:
         finally:
             if reset is not None:
                 reset_current_caller(reset)
+            if caller:
+                self.callers.release(caller)
 
     async def _resolve(self, token: str, headers: Headers) -> Caller | None:
         if not token:

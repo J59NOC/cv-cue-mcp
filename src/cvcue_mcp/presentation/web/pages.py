@@ -142,7 +142,7 @@ def landing(next_url: str, *, google_enabled: bool, dev_login: bool, error: str 
    <div class=eyebrow>{PRODUCT} · for Arista Wi-Fi</div>
    <h1>Arista CV-CUE,<br>in Claude.</h1>
    <p class=lede>Ask about any location, access point, client or SSID. Troubleshoot a client's
-   connection, review rogue APs, check network health, or reach any of the 613 CV-CUE API
+   connection, review rogue APs, check network health, or reach any of the 602 CV-CUE API
    operations, in plain language.</p>
    <ul class=checks>
     <li>One connector URL for the whole CV-CUE API</li>
@@ -314,7 +314,7 @@ FAQ = [
     ("What is this?",
      (f"{PRODUCT} lets Claude, and other MCP clients, work with your Arista CV-CUE Wi-Fi account. You save a CV-CUE API "
      "key here, add one connector URL to Claude, and then ask about locations, access points, clients, SSIDs, events "
-     "and rogue APs in plain language. Claude can also reach any of the 613 CV-CUE API operations.")),
+     "and rogue APs in plain language. Claude can also reach any of the 602 CV-CUE API operations.")),
     ("How do I add it to Claude?",
      ("Sign in, add a connection on the dashboard, then in Claude open Settings → Connectors → Add custom connector and "
      "paste your connector URL. Claude sends you back here to approve it.")),

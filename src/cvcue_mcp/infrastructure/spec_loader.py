@@ -20,7 +20,7 @@ def load_catalog(spec_path: str) -> ApiCatalog | None:
     if not spec_path:
         return None
     try:
-        spec = json.loads(Path(spec_path).expanduser().read_text())
+        spec = json.loads(Path(spec_path).expanduser().read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         log.warning("Could not load OpenAPI spec from %s: %s", spec_path, exc)
         return None

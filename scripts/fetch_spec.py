@@ -81,14 +81,14 @@ def main() -> None:
     args = ap.parse_args()
 
     if args.from_dir:
-        root = json.loads((args.from_dir / "wm-openapi-root.json").read_text())
+        root = json.loads((args.from_dir / "wm-openapi-root.json").read_text(encoding="utf-8"))
     else:
         root = _get_json(f"{PORTAL}/wm-openapi-root.json")
 
     specs: dict[str, tuple[dict, dict]] = {}
     for module, meta in latest_modules(root).items():
         if args.from_dir and (args.from_dir / meta["fileName"]).exists():
-            spec = json.loads((args.from_dir / meta["fileName"]).read_text())
+            spec = json.loads((args.from_dir / meta["fileName"]).read_text(encoding="utf-8"))
         else:
             print(f"fetching {meta['fileName']}", file=sys.stderr)
             spec = _get_json(f"{PORTAL}/{meta['fileName']}")

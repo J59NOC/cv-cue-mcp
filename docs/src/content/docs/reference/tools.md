@@ -164,7 +164,7 @@ Find a client by MAC, IP, username or device name (active or recently seen). Tri
 
 ### `cvcue_client_health_summary`
 
-Rollup of clients connected to your managed APs: totals by SSID, AP, protocol/band, OS, vendor and signal-quality bucket, plus clients with poor performance. Devices the WIPS sensors only overhear are counted separately (`detected_not_connected`, by WIPS group) and left out of the breakdowns.
+Rollup of clients connected to your managed APs: totals by SSID, AP, protocol/band, OS, vendor and signal-quality bucket, plus clients with poor performance. Devices the WIPS sensors only overhear are counted separately (`detected_not_connected`, by WIPS group) and left out of the breakdowns. truncated=true means there were more records than could be read (10000).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -231,7 +231,7 @@ Delete an SSID profile. Fails if the profile is still referenced by a device tem
 
 ### `cvcue_query_events`
 
-Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest first, with severity, category, type, summary and timestamps.
+Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest first, with severity, category, type, summary and timestamps. truncated=true means the search stopped at `limit` or after 5000 events, so older events in the window may match too: narrow the window or location.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -244,7 +244,7 @@ Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest fi
 
 ### `cvcue_event_summary`
 
-Summarize events in a time window: totals by severity, category and type, the most frequent summaries, and the latest high-severity events.
+Summarize events in a time window: totals by severity, category and type, the most frequent summaries, and the latest high-severity events. truncated=true means only the newest 5000 events of the window were counted.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

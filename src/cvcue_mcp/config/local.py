@@ -57,7 +57,7 @@ def load_dotenv(paths: list[Path] | None = None) -> None:
     for path in candidates:
         if not path.is_file():
             continue
-        for raw in path.read_text().splitlines():
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
             line = raw.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
@@ -90,7 +90,7 @@ def _build(values: dict[str, str | None], source: str) -> CvcueCredentials | Non
 
 def _read_secret(name: str) -> str | None:
     try:
-        return (_SECRETS_DIR / name).read_text().strip() or None
+        return (_SECRETS_DIR / name).read_text(encoding="utf-8").strip() or None
     except FileNotFoundError:
         return None
     except OSError as exc:
@@ -111,7 +111,7 @@ def _load_from_ini(path: Path | None = None) -> CvcueCredentials | None:
     if not ini_path.exists():
         return None
     parser = configparser.ConfigParser(interpolation=None)
-    parser.read(ini_path)
+    parser.read(ini_path, encoding="utf-8-sig")
     if "cvcue" not in parser:
         log.warning("INI file %s has no [cvcue] section", ini_path)
         return None

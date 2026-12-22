@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Any
 
 from .ports import CvcueGateway
@@ -46,6 +47,29 @@ async def fetch_page(gateway: CvcueGateway, path: str, params: dict[str, Any], s
     return rows, total_of(data, len(rows))
 
 
+async def pages(
+    gateway: CvcueGateway, path: str, params: dict[str, Any] | None = None, page_size: int = MAX_PAGE_SIZE,
+) -> AsyncIterator[tuple[list[Any], int]]:
+    """
+    Walk startindex/pagesize pages, yielding (rows, totalCount) for each. A page shorter than asked for
+    only means the end when CV-CUE gave no total: the server may cap the page size.
+    """
+    start, session_id = 0, None
+    while True:
+        q = {**(params or {}), **page_params(start, page_size)}
+        if session_id:
+            q["pagingSessionId"] = session_id
+        data = await gateway.get(path, params=q)
+        batch = rows_of(data)
+        if isinstance(data, dict) and data.get("pagingSessionId"):
+            session_id = data["pagingSessionId"]
+        start += len(batch)
+        total = total_of(data, -1)
+        yield batch, total if total >= 0 else start
+        if not batch or (start >= total if total >= 0 else len(batch) < page_size):
+            return
+
+
 async def fetch_all(
     gateway: CvcueGateway,
     path: str,
@@ -53,21 +77,12 @@ async def fetch_all(
     page_size: int = MAX_PAGE_SIZE,
     max_items: int = 10000,
 ) -> tuple[list[Any], int]:
-    """Walk startindex/pagesize pages and return (rows, totalCount)."""
+    """Every record up to max_items, as (rows, totalCount)."""
     rows: list[Any] = []
     total = 0
-    start = 0
-    session_id = None
-    while True:
-        q = {**(params or {}), **page_params(start, page_size)}
-        if session_id:
-            q["pagingSessionId"] = session_id
-        data = await gateway.get(path, params=q)
-        batch = rows_of(data)
-        total = total_of(data, len(rows) + len(batch))
-        if isinstance(data, dict) and data.get("pagingSessionId"):
-            session_id = data["pagingSessionId"]
+    async for batch, reported in pages(gateway, path, params, page_size):
         rows.extend(batch)
-        if not batch or len(rows) >= total or len(rows) >= max_items or len(batch) < page_size:
-            return rows[:max_items], total
-        start += len(batch)
+        total = reported
+        if len(rows) >= max_items:
+            break
+    return rows[:max_items], total

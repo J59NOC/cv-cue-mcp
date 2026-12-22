@@ -60,6 +60,7 @@ def register(tool: ToolRegistrar, clients: ClientService) -> None:
         protocol/band, OS, vendor and signal-quality bucket, plus clients with poor
         performance. Devices the WIPS sensors only overhear are counted separately
         (`detected_not_connected`, by WIPS group) and left out of the breakdowns.
+        truncated=true means there were more records than could be read (10000).
         """
         return ok(await clients.health_summary(location_id))
 

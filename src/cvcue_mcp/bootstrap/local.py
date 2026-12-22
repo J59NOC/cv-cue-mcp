@@ -38,16 +38,24 @@ def create_server(cfg: ServerConfig) -> FastMCP:
 
     The multi-tenant hosted app is built by hosted.build_app.
     """
-    state: dict = {"client": None}
+    state: dict = {"client": None, "sessions": 0}
 
     @asynccontextmanager
     async def lifespan(_app: FastMCP) -> AsyncIterator[dict]:
-        async with CvcueClient(cfg.credentials) as c:
-            state["client"] = c
+        """Over HTTP this runs once per MCP session: they share one client, closed when the last one ends."""
+        if state["client"] is None:
+            state["client"] = await CvcueClient(cfg.credentials).__aenter__()
             log.info("CV-CUE client ready → %s", cfg.credentials.base_url or "(Launchpad discovery)")
-            yield {"client": c}
-        state["client"] = None
-        log.info("CV-CUE client closed")
+        client = state["client"]
+        state["sessions"] += 1
+        try:
+            yield {"client": client}
+        finally:
+            state["sessions"] -= 1
+            if state["sessions"] == 0:
+                state["client"] = None
+                await client.__aexit__(None, None, None)
+                log.info("CV-CUE client closed")
 
     def get_client() -> CvcueClient:
         client = state["client"]
@@ -55,7 +63,9 @@ def create_server(cfg: ServerConfig) -> FastMCP:
             raise RuntimeError("CV-CUE client is not initialised — server still starting up")
         return client
 
-    mcp = FastMCP(name="cv-cue-mcp", instructions=INSTRUCTIONS, lifespan=lifespan)
+    # The host has to be known here: FastMCP only accepts localhost Host headers when it is a local address
+    mcp = FastMCP(name="cv-cue-mcp", instructions=INSTRUCTIONS, lifespan=lifespan,
+                  host=cfg.http_host, port=cfg.http_port)
     guard = _write_guard(cfg)
     notes = FileNotes(os.environ.get("CVCUE_NOTES_PATH") or "~/.cvcue-mcp/notes.json")
     register_all(mcp, ToolDependencies(

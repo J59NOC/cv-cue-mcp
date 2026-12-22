@@ -8,6 +8,30 @@ description: Changes to CV-CUE MCP.
 - CV-CUE MCP now needs Python 3.14 or later. To update a local install, recreate its virtual
   environment with Python 3.14.
 
+### Bug fixes and API refresh
+
+- The bundled CV-CUE API spec now matches Arista's current release: 602 operations across 24
+  modules. Two operations are new (`POST /manageddevices/aps/bleminor` and the EST CA certificate
+  sync), and Arista removed 13 (the Aruba and Cisco integrations and `POST /layouts/spm`).
+- More secrets are masked: WEP keys, shared keys, SNMP community strings, bearer tokens and
+  webhook authorization headers used to come back in clear text.
+- `cvcue_api_execute` refuses a query string inside `path`. It used to be dropped silently, so the
+  call sent could differ from the one previewed. Use `query_params`.
+- `cvcue_query_events` applies `severity` and `text` to the whole time window, not just the newest
+  events, and returns `truncated` when more events may match.
+- Lists that span several pages are read to the end even if CV-CUE returns smaller pages than
+  asked for. `cvcue_client_health_summary` says when its result is `truncated`.
+- `cvcue_find_client` finds clients by IPv6 address, `cvcue_troubleshoot_client` no longer reports
+  "not found" when the lookup itself failed, and APs that ignored their configuration count as
+  having a problem. Radios inside an AP include noise floor, band and retry rate.
+- Finding your server through Launchpad works when the service URL carries a customer ID, and picks
+  the service that matches `CVCUE_CID`.
+- Hosted: a request no longer fails when its CV-CUE session is evicted midway, and one stored key
+  that can't be decrypted no longer stops the server from starting.
+- Local HTTP: closing one MCP session no longer breaks the others, and `--host 0.0.0.0` accepts
+  requests from other machines.
+- `.env` files with non-ASCII text load on Windows.
+
 ## November 2026
 
 ### QA fixes, round 2

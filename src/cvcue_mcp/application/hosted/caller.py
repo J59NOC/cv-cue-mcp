@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from ...domain.safety.write_guard import WriteGuard
 from ...domain.tenancy.accounts import ConnectionRepository
-from ...domain.tenancy.credentials import CvcueCredentials, mask_key_id
+from ...domain.tenancy.credentials import CvcueCredentials, UnreadableKeyError, mask_key_id
 from ..ports import CvcueGateway, GatewayPool
 
 
@@ -66,12 +66,21 @@ class CallerResolver:
                            f"raw API key {mask_key_id(creds.key_id)}") if guarded else None
         return Caller(await self._pool.get(creds), writes=self._allow_writes and writes, guard=guard)
 
+    def release(self, caller: Caller) -> None:
+        """The request is done with its gateway."""
+        if caller.gateway is not None:
+            self._pool.release(caller.gateway)
+
     async def for_user(self, user_id: str) -> Caller:
         conn = await asyncio.to_thread(self._connections.default, user_id)
         if conn is None:
             return Caller(None, user_id=user_id,
                           problem=f"No CV-CUE connection saved. Add one at {self._dashboard_url}")
-        creds = conn.credentials(await asyncio.to_thread(self._connections.key_value, conn))
+        try:
+            creds = conn.credentials(await asyncio.to_thread(self._connections.key_value, conn))
+        except UnreadableKeyError as exc:
+            return Caller(None, user_id=user_id, connection=conn.name,
+                          problem=f"Connection '{conn.name}': {exc} Manage it at {self._dashboard_url}")
         guard = WriteGuard(self._guard_secret, f"{user_id}:{conn.id}",
                            f"connection '{conn.name}' ({conn.key_id_masked})") if conn.write_guard else None
         return Caller(await self._pool.get(creds, tag=conn.id), writes=self._allow_writes and conn.allow_writes,
