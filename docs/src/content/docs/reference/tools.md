@@ -102,7 +102,7 @@ Get full details for one managed AP (radios, wired interfaces, mesh, health) by 
 
 ### `cvcue_ap_health_summary`
 
-Fleet health rollup for managed APs: online/offline counts, breakdown by model, firmware, upgrade/config-push status, plus lists of offline APs and APs with problems (crashes, low power, tunnels down, config errors).
+Fleet health rollup for managed APs: online/offline counts, breakdown by model, firmware, upgrade/config-push status, plus lists of offline APs and APs with problems (crashed in the last 7 days, low power, tunnels down, missing VLANs, config errors).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

@@ -50,7 +50,8 @@ def register(toolbox: Toolbox, aps: AccessPointService) -> None:
         """
         Fleet health rollup for managed APs: online/offline counts, breakdown by
         model, firmware, upgrade/config-push status, plus lists of offline APs and
-        APs with problems (crashes, low power, tunnels down, config errors).
+        APs with problems (crashed in the last 7 days, low power, tunnels down,
+        missing VLANs, config errors).
         """
         return await aps.health_summary(location_id)
 

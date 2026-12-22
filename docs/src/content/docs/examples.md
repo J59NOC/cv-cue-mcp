@@ -12,7 +12,7 @@ requests.
 
 Claude calls `cvcue_ap_health_summary`, which pages through every managed AP and returns counts
 by model, firmware, upgrade and config-push status, plus the offline APs and those with problems
-(crashes, low power, tunnels down, config errors). For details on a specific AP it follows up
+(recent crashes, low power, tunnels down, config errors). For details on a specific AP it follows up
 with `cvcue_get_ap`.
 
 ## Why can't this client connect?
