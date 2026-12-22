@@ -6,7 +6,7 @@ cookie that must accompany every later request. This client:
   - Logs in lazily on first use (so the MCP server starts even if CV-CUE is unreachable)
   - Keeps the session cookie in the httpx cookie jar
   - Re-authenticates once on HTTP 401 (session expired / idle timeout)
-  - Retries 429 / 5xx / network errors with backoff; a write only when it certainly wasn't carried out
+  - Retries 429 / 5xx / network errors with backoff
   - Sends the optional `Version` header (module API version) when asked
   - Adds the CID query parameter for multi-customer API keys
   - Discovers the CV-CUE server URL from Launchpad when CVCUE_BASE_URL is unset (API keys)
