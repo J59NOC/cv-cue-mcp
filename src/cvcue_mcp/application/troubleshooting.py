@@ -9,14 +9,18 @@ from typing import Any
 
 from ..domain.errors import DomainError
 from ..domain.network.clients import WifiClient
+from ..domain.network.experience import application_health, connectivity_tests, tests_rollup
 from ..domain.network.mac import MacAddress
 from ..domain.network.timestamps import TimeWindow, iso
-from .paging import fetch_page, page_params, rows_of
+from .paging import fetch_all, fetch_page, page_params, rows_of
 from .ports import GatewayProvider
 
 log = logging.getLogger(__name__)
 
 CLIENT_EVENTS = "/troubleshooting/clientevents"
+_TESTS = "/troubleshooting/clientconnectivity/sessions"
+_MAX_TESTS = 5000          # read per call: the API can't filter them by time
+_MAX_TESTS_SHOWN = 200
 
 
 async def _section(call: Awaitable[Any]) -> Any:
@@ -46,6 +50,31 @@ class TroubleshootingService:
             "children": data.get("children"),
             "children_total": data.get("totalCount"),
         }
+
+    async def application_health(self, location_id: int | None, hours: float, *, ssid: str | None,
+                                 category: str) -> dict:
+        window = TimeWindow.last_hours(hours)
+        apps = application_health(rows_of(await self._gateway().get("/applications/health", params={
+            "locationid": location_id, "ssid": ssid, "applicationcategory": category.upper(),
+            "fromtime": window.start_ms, "totime": window.end_ms,
+        })))
+        return {"hours": hours, "count": len(apps), "applications": apps}
+
+    async def connectivity_tests(self, location_id: int | None, hours: float, limit: int) -> dict:
+        gateway = self._gateway()
+        window = TimeWindow.last_hours(hours)
+        (sessions, total), details = await asyncio.gather(
+            fetch_all(gateway, _TESTS, {"locationid": location_id}, max_items=_MAX_TESTS),
+            _section(gateway.get(f"{_TESTS}/results", params={
+                "locationid": location_id, "fromtime": window.start_ms, "totime": window.end_ms,
+            })),
+        )
+        tests = connectivity_tests(sessions, rows_of(details), window.start_ms)
+        out = {"hours": hours, "total": len(tests), "truncated": len(sessions) < total, **tests_rollup(tests),
+               "tests": tests[:max(1, min(limit, _MAX_TESTS_SHOWN))]}
+        if isinstance(details, dict) and "error" in details:
+            out["metrics_error"] = details["error"]
+        return out
 
     async def client_events(self, *, mac_address: str | None, event_type: list[str] | None, location_id: int | None,
                             hours: float, ssid: str | None, ap_name: str | None, start: int,

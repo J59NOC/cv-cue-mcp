@@ -23,7 +23,7 @@ def register(tool: ToolRegistrar, events: EventService, wips: WipsService) -> No
         limit: Annotated[int, Field(description="Max events returned (default 100, max 1000)")] = 100,
     ) -> dict:
         """
-        Recent CV-CUE events/alerts (WIPS, performance, connectivity, system),
+        Recent CV-CUE events/alerts (WIPS, connectivity, system),
         newest first, with severity, category, type, summary and timestamps.
         truncated=true means the search stopped at `limit` or after 5000 events, so
         older events in the window may match too: narrow the window or location.

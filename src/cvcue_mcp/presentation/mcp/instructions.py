@@ -7,6 +7,7 @@ the location hierarchy (folders → floors) scopes almost everything via locatio
 
 ## Curated tools (common operations)
   • cvcue_session_info / cvcue_server_info — connectivity, role, version, API modules
+  • cvcue_audit_log — who logged in or changed what
   • cvcue_list_locations / cvcue_get_location / cvcue_create_location / cvcue_delete_location
   • cvcue_list_aps / cvcue_get_ap / cvcue_ap_health_summary / cvcue_list_radios / cvcue_reboot_aps
   • cvcue_list_clients / cvcue_find_client / cvcue_client_health_summary
@@ -16,11 +17,12 @@ the location hierarchy (folders → floors) scopes almost everything via locatio
   • cvcue_list_rogue_aps / cvcue_rogue_ap_summary — WIPS (rogue / external / uncategorized APs)
   • cvcue_network_health / cvcue_client_events / cvcue_device_logs /
     cvcue_troubleshoot_client — troubleshooting
+  • cvcue_application_health / cvcue_connectivity_tests — app experience, test results
   • cvcue_list_switches / cvcue_list_wired_clients — wired side
 
 ## Full REST API access (602 operations, 24 modules)
 For anything else (device templates, policies, RF/radio settings, reports, packet
-captures, client connectivity tests, users, checkpoints, ...):
+captures, starting client connectivity tests, users, checkpoints, ...):
   1. cvcue_api_modules  → browse modules
   2. cvcue_api_search   → find endpoints by keyword
   3. cvcue_api_schema   → parameters + request/response schema

@@ -17,7 +17,7 @@ CLIENT_FIELDS = (
 RADIO_FIELDS = (
     "ssid", "associatedAPName", "associatedApMac", "signalStrength", "protocol", "channel",
     "uplinkDataRate", "downlinkDataRate", "uplinkUsage", "downlinkUsage", "retryRate",
-    "upSince", "connectionStatus", "smartDeviceTypeName", "misbehavingReason",
+    "upSince", "connectionStatus", "misbehavingReason",
 )
 
 

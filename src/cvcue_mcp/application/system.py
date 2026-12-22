@@ -5,11 +5,15 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..domain.network.audit import mentions, parse_audit_log
 from ..domain.network.locations import loc_id
+from ..domain.network.timestamps import TimeWindow
 from .ports import CvcueGateway, GatewayProvider
 from .write_gate import WriteGate
 
 log = logging.getLogger(__name__)
+
+_MAX_AUDIT_ENTRIES = 500
 
 
 class SystemService:
@@ -49,6 +53,15 @@ class SystemService:
         data["health"] = await self._optional(gateway, "/system/health")
         data["timestamp"] = await self._optional(gateway, "/system/timestamp")
         return data
+
+    async def audit_log(self, hours: float, *, text: str | None, limit: int) -> dict:
+        window = TimeWindow.last_hours(hours)
+        entries = parse_audit_log(await self._gateway().get("/system/auditlogs", params={
+            "fromtime": window.start_ms, "totime": window.end_ms,
+        }))
+        matching = [e for e in entries if not text or mentions(e, text)]
+        shown = matching[:max(1, min(limit, _MAX_AUDIT_ENTRIES))]
+        return {"hours": hours, "total": len(matching), "count": len(shown), "entries": shown}
 
     @staticmethod
     async def _optional(gateway: CvcueGateway, path: str) -> Any:

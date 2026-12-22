@@ -45,6 +45,8 @@ def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
 
         Matches every word of `keyword` against path, operationId, summary and
         description. Use cvcue_api_schema on a result before cvcue_api_execute.
+        `deprecated` marks endpoints Arista is retiring (listed last; prefer another one)
+        and `limitation` those cvcue_api_execute can't fully serve.
         """
         return ok(api.search(keyword, module, method_filter, limit))
 
@@ -100,6 +102,9 @@ def register(tool: ToolRegistrar, api: ApiExplorerService) -> None:
         that doesn't support it fails with SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD
         — drop that field and retry). /deviceconfiguration/devicetemplates is huge unless
         you pass modelspecific=false. Oversized results are refused with a shape preview.
+
+        CSV and plain-text endpoints return text. File uploads (imports, certificates,
+        images) aren't supported, and binary downloads are only described.
 
         Secret values (passphrases, RADIUS secrets...) come back as ***REDACTED***.
         Never send that placeholder back in a write body — omit the field or supply

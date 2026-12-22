@@ -6,7 +6,7 @@ import json
 from typing import Any
 from urllib.parse import quote
 
-from ..domain.catalog.api_catalog import METHODS, ApiCatalog
+from ..domain.catalog.api_catalog import METHODS, NEEDS_UPLOAD, ApiCatalog
 from ..domain.errors import DomainError
 from ..domain.safety.redaction import REDACTED, contains_placeholder
 from .outcome import Outcome
@@ -102,6 +102,9 @@ class ApiExplorerService:
                 "supply real values — sending the placeholder would overwrite the real secret.",
             )
         resolved = _resolve_path(path, path_params)
+        catalog = self._catalog_provider()        # None: call it without what the spec knows
+        if catalog and catalog.needs_upload(method, resolved):
+            raise DomainError(f"{method} {resolved}: {NEEDS_UPLOAD}")
         if is_write:
             self._gate.authorize("api_execute", {
                 "method": method, "path": resolved, "query": query_params or {}, "body": body, "version": version,
@@ -116,4 +119,5 @@ class ApiExplorerService:
                 status=413,
                 data={"response_chars": size, "limit": self._max_chars, "shape": _shape(result)},
             )
-        return Outcome(result, f"{method} {resolved} → OK")
+        deprecated = catalog is not None and catalog.is_deprecated(method, resolved)
+        return Outcome(result, f"{method} {resolved} → OK" + (" (deprecated by Arista)" if deprecated else ""))

@@ -7,6 +7,7 @@ from typing import Any
 
 from .caveats import caveats_for
 
+NEEDS_UPLOAD = "Needs a file upload, which this server doesn't support. Do it in the CV-CUE web interface."
 METHODS = ("get", "post", "put", "patch", "delete")
 
 
@@ -33,6 +34,28 @@ def _module_of(path: str, op: dict) -> str:
     return tags[0] if tags else path.strip("/").split("/")[0]
 
 
+def _content_types(message: dict | None) -> list[str]:
+    return list((message or {}).get("content") or {})
+
+
+def _limitation(op: dict) -> str | None:
+    """Why cvcue_api_execute can't (fully) serve this operation, or None."""
+    body = _content_types(op.get("requestBody"))
+    if body and all(t.startswith("multipart/") for t in body):
+        return NEEDS_UPLOAD
+    returned = [t for code, r in op.get("responses", {}).items() if code.startswith("2") for t in _content_types(r)]
+    if "application/zip" in returned:
+        return "Returns a file. A binary one is reported by type and size only; download it from CV-CUE instead."
+    return None
+
+
+def _flags(op: dict) -> dict:
+    """What to know before choosing this operation. Empty for most."""
+    limitation = _limitation(op)
+    return {**({"deprecated": True} if op.get("deprecated") else {}),
+            **({"limitation": limitation} if limitation else {})}
+
+
 class ApiCatalog:
     def __init__(self, spec: dict) -> None:
         self._spec = spec
@@ -47,6 +70,25 @@ class ApiCatalog:
             for method, op in item.items():
                 if method in METHODS and isinstance(op, dict):
                     yield path, method, op
+
+    def _find(self, method: str, path: str) -> dict:
+        """The operation behind a path whose {placeholders} may already be filled in; {} if unknown."""
+        parts = path.split("/")
+        best: tuple[int, dict] = (-1, {})
+        for template, item in self._paths.items():
+            names = template.split("/")
+            if method.lower() not in item or len(names) != len(parts):
+                continue
+            if all(n == p or n.startswith("{") for n, p in zip(names, parts, strict=True)):
+                exact = sum(n == p for n, p in zip(names, parts, strict=True))
+                best = max(best, (exact, item[method.lower()]), key=lambda found: found[0])
+        return best[1]
+
+    def needs_upload(self, method: str, path: str) -> bool:
+        return _limitation(self._find(method, path)) == NEEDS_UPLOAD
+
+    def is_deprecated(self, method: str, path: str) -> bool:
+        return bool(self._find(method, path).get("deprecated"))
 
     def modules(self) -> list[dict]:
         """Every module with its operation counts."""
@@ -63,7 +105,10 @@ class ApiCatalog:
         ]
 
     def search(self, keyword: str, module: str | None = None, method: str | None = None) -> list[dict]:
-        """Operations matching every word, best match first (path > operationId/summary > description)."""
+        """
+        Operations matching every word, best match first (path > operationId/summary > description).
+        Deprecated ones come last.
+        """
         words = keyword.lower().split()
         scored = []
         for path, verb, op in self._operations():
@@ -77,14 +122,15 @@ class ApiCatalog:
             if not all(w in head or w in body for w in words):
                 continue
             score = sum(3 if w in path.lower() else 2 if w in head else 1 for w in words)
-            scored.append((-score, path, verb, {
+            scored.append((bool(op.get("deprecated")), -score, path, verb, {
                 "method": verb.upper(),
                 "path": path,
                 "module": mod,
                 "summary": op.get("summary", ""),
                 "operationId": op.get("operationId", ""),
+                **_flags(op),
             }))
-        scored.sort(key=lambda t: t[:3])
+        scored.sort(key=lambda t: t[:4])
         return [hit for *_, hit in scored]
 
     def similar_paths(self, path: str) -> list[str]:
@@ -113,6 +159,7 @@ class ApiCatalog:
             "module": _module_of(path, op),
             "module_version": op.get("x-module-version"),
             "summary": op.get("summary"),
+            **_flags(op),
             "description": (op.get("description") or "")[:3000],
             "parameters": [
                 {
@@ -121,6 +168,7 @@ class ApiCatalog:
                     "required": p.get("required", False),
                     "description": (p.get("description") or "")[:300],
                     "schema": inline(p.get("schema", {})),
+                    **({"deprecated": True} if p.get("deprecated") else {}),
                 }
                 for p in op.get("parameters", [])
                 if p.get("name") != "Version"

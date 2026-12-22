@@ -11,7 +11,7 @@ save a CV-CUE API key, and add one URL to Claude as a custom connector. From the
 Claude about your wireless network in plain language, and it works against the live CV-CUE API
 for you.
 
-It covers the whole API (602 operations across 24 modules) through 30 curated tools and a
+It covers the whole API (602 operations across 24 modules) through 33 curated tools and a
 4-step discovery workflow. It's open source, so you can also run your own copy.
 
 ## What it does for you
@@ -22,6 +22,9 @@ It covers the whole API (602 operations across 24 modules) through 30 curated to
   logs, failures and CV-CUE's own root-cause hints.
 - **Network health:** connectivity, performance, application and infrastructure scores for each
   location, the same data as CV-CUE's Network Health dashboard.
+- **User experience:** how well applications such as voice and video work for clients, and the
+  results of client connectivity tests.
+- **Audit log:** who signed in to CV-CUE and what they changed.
 - **Security (WIPS):** rogue, external and uncategorized APs, rogues with clients attached, top
   vendors and SSIDs.
 - **SSIDs and configuration:** SSID profiles, device templates, policies and anything else in the
@@ -45,7 +48,7 @@ See [Examples](/cv-cue-mcp/examples/) for full conversations.
 ## How it reaches the whole API
 
 Registering one MCP tool per API operation would mean 602 tools, more than any model can choose
-from sensibly. CV-CUE MCP gives Claude **30 curated tools** for everyday questions, plus **4
+from sensibly. CV-CUE MCP gives Claude **33 curated tools** for everyday questions, plus **4
 discovery tools** (`modules → search → schema → execute`) that let it find any endpoint, read
 its parameters and call it, with live-tested caveats for endpoints whose docs mislead. Six
 [workflow prompts](/cv-cue-mcp/reference/prompts/) in Claude's + menu start common jobs such as
@@ -64,7 +67,7 @@ for the details.
   <LinkCard title="Getting started" description="Create a CV-CUE API key, sign in, save and test a connection." href="/cv-cue-mcp/setup/getting-started/" />
   <LinkCard title="Connecting clients" description="Claude custom connector, Claude Code, other MCP clients, or bring your own key." href="/cv-cue-mcp/setup/connecting/" />
   <LinkCard title="Security model" description="Where your key lives, how it's encrypted, and what Claude can and can't see." href="/cv-cue-mcp/how-it-works/security/" />
-  <LinkCard title="Tools" description="All 38 tools with their parameters, generated from the code." href="/cv-cue-mcp/reference/tools/" />
+  <LinkCard title="Tools" description="All 41 tools with their parameters, generated from the code." href="/cv-cue-mcp/reference/tools/" />
   <LinkCard title="Self-host on Fly.io" description="Run your own copy: Google sign-in, secrets, volume, deploy." href="/cv-cue-mcp/guides/fly/" />
   <LinkCard title="Troubleshooting" description="401s, failed connection tests, missing connector, oversized responses." href="/cv-cue-mcp/troubleshooting/" />
 </CardGrid>
