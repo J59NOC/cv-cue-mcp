@@ -125,30 +125,6 @@ async def test_post_not_retried_on_5xx_but_get_is(monkeypatch: pytest.MonkeyPatc
     assert hits == {"POST": 1, "GET": 3}
 
 
-@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-@pytest.mark.parametrize(("outcome", "sends"), [
-    (httpx.ReadTimeout("no answer"), 1), (504, 1), (httpx.ConnectError("no route"), 3), (429, 3),
-])
-async def test_a_write_is_only_resent_if_it_was_not_carried_out(
-        monkeypatch: pytest.MonkeyPatch, method: str, outcome: object, sends: int) -> None:
-    monkeypatch.setattr("cvcue_mcp.infrastructure.cvcue.client._RETRY_BACKOFF", [0, 0, 0])
-    sent = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/session"):
-            return httpx.Response(201, json={})
-        sent.append(request.method)
-        if isinstance(outcome, Exception):
-            raise outcome
-        return httpx.Response(outcome)
-
-    async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
-        with pytest.raises(GatewayError) as ei:
-            await c.request(method, "/x", json={})
-    assert sent == [method] * sends
-    assert ("may still have been carried out" in str(ei.value)) is (sends == 1)
-
-
 async def test_concurrent_401s_trigger_one_relogin() -> None:
     """Parallel requests that all hit an expired session share a single re-login."""
     state = {"logins": 0, "valid": None}
@@ -276,3 +252,27 @@ async def test_only_a_refused_login_marks_the_credentials_as_failed(status: int,
             await c.get("/x")                     # the session expired, and logging in again fails
         assert c.auth_failed is rejected
         assert await c.get("/x") == {"ok": True}
+
+
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
+@pytest.mark.parametrize(("outcome", "sends"), [
+    (httpx.ReadTimeout("no answer"), 1), (504, 1), (httpx.ConnectError("no route"), 3), (429, 3),
+])
+async def test_a_write_is_only_resent_if_it_was_not_carried_out(
+        monkeypatch: pytest.MonkeyPatch, method: str, outcome: object, sends: int) -> None:
+    monkeypatch.setattr("cvcue_mcp.infrastructure.cvcue.client._RETRY_BACKOFF", [0, 0, 0])
+    sent = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/session"):
+            return httpx.Response(201, json={})
+        sent.append(request.method)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return httpx.Response(outcome)
+
+    async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(GatewayError) as ei:
+            await c.request(method, "/x", json={})
+    assert sent == [method] * sends
+    assert ("may still have been carried out" in str(ei.value)) is (sends == 1)
