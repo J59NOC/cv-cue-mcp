@@ -56,6 +56,8 @@ Also new:
   that the change may have been carried out.
 - `cvcue_query_events` applies `severity` and `text` to the whole time window, not just the newest
   events, and returns `truncated` when more events may match.
+- Local: a damaged notes file is left as it is and reported. Saving a note used to replace it, which lost
+  every earlier note.
 - Lists that span several pages are read to the end even if CV-CUE returns smaller pages than
   asked for. `cvcue_client_health_summary` says when its result is `truncated`.
 - `cvcue_find_client` finds clients by IPv6 address, `cvcue_troubleshoot_client` no longer reports
