@@ -57,6 +57,8 @@ Also new:
 - `cvcue_find_client` finds clients by IPv6 address, `cvcue_troubleshoot_client` no longer reports
   "not found" when the lookup itself failed, and APs that ignored their configuration count as
   having a problem. Radios inside an AP include noise floor, band and retry rate.
+- An IP address with 12 digits, such as `192.168.100.101` or `fe80::1234:5678`, is no longer taken for a
+  MAC address: `cvcue_find_client` searches for the IP, and tools that need a MAC refuse it.
 - Finding your server through Launchpad works when the service URL carries a customer ID, and picks
   the service that matches `CVCUE_CID`.
 - Hosted: a request no longer fails when its CV-CUE session is evicted midway, and one stored key

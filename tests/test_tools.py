@@ -204,6 +204,21 @@ def test_mac_helpers() -> None:
         MacAddress.parse("../../session")
 
 
+@pytest.mark.parametrize("value", [
+    "aa:bb:cc:dd:ee:ff", "AA-BB-CC-DD-EE-FF", "aa.bb.cc.dd.ee.ff", "aa bb cc dd ee ff",
+    "aabb.ccdd.eeff", "aabb-ccdd-eeff", "aabb:ccdd:eeff", "aabbcc-ddeeff", "aabbccddeeff", "\taabbccddeeff\n",
+])
+def test_every_common_mac_notation_is_accepted(value: str) -> None:
+    assert MacAddress.parse(value) == "AA:BB:CC:DD:EE:FF"
+
+
+@pytest.mark.parametrize("value", [
+    "192.168.100.101", "fe80::1234:5678", "fd00::abcd:1234", "aa:bb-cc:dd-ee:ff", "aabbccddee", "aabbccddeeff00",
+])
+def test_ip_addresses_with_twelve_digits_are_not_macs(value: str) -> None:
+    assert not MacAddress.is_valid(value)
+
+
 def test_rows_of_radios_key() -> None:
     assert paging.rows_of({"totalCount": 1, "managedWifiRadios": [{"radioId": 1}]}) == [{"radioId": 1}]
 
