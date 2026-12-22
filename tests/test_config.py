@@ -28,7 +28,7 @@ def test_env_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert c.auth_type == "apikeycredentials"
     assert session_body(c)["keyId"] == "KEY-1"
     assert cfg.enable_writes is False
-    assert cfg.openapi_spec_path.endswith("cvcue_openapi.json")
+    assert cfg.tools.spec_path.endswith("cvcue_openapi.json")
 
 
 def test_api_key_without_base_url_is_allowed(monkeypatch: pytest.MonkeyPatch) -> None:

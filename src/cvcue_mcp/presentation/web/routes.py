@@ -15,7 +15,7 @@ from starlette.responses import HTMLResponse, RedirectResponse, Response
 from starlette.routing import Route
 
 from ...application.hosted.connections import ConnectionService
-from ...application.ports import IdentityProvider, OAuthRepository
+from ...application.hosted.ports import IdentityProvider, OAuthRepository
 from ...config.hosted import HostedSettings
 from ...domain.errors import DomainError
 from ...domain.tenancy.accounts import Connection, User, UserRepository, default_of

@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from ..domain.errors import DomainError
 from ..domain.network.audit import mentions, parse_audit_log
 from ..domain.network.locations import loc_id
 from ..domain.network.timestamps import TimeWindow
-from .ports import CvcueGateway, GatewayProvider
+from .caller import CurrentCaller
+from .ports import CvcueGateway
 from .write_gate import WriteGate
 
 log = logging.getLogger(__name__)
@@ -17,12 +19,12 @@ _MAX_AUDIT_ENTRIES = 500
 
 
 class SystemService:
-    def __init__(self, gateway: GatewayProvider, gate: WriteGate) -> None:
-        self._gateway = gateway
+    def __init__(self, caller: CurrentCaller, gate: WriteGate) -> None:
+        self._caller = caller
         self._gate = gate
 
     async def session_info(self) -> dict:
-        gateway = self._gateway()
+        gateway = self._caller().gateway
         session = await gateway.get("/session")
         version = await gateway.get("/system/version")
         s = session if isinstance(session, dict) else {}
@@ -42,7 +44,7 @@ class SystemService:
         }
 
     async def server_info(self) -> dict:
-        gateway = self._gateway()
+        gateway = self._caller().gateway
         data: dict[str, Any] = {"version": await gateway.get("/system/version")}
         modules = await gateway.get("/modules")
         if isinstance(modules, dict):
@@ -56,7 +58,7 @@ class SystemService:
 
     async def audit_log(self, hours: float, *, text: str | None, limit: int) -> dict:
         window = TimeWindow.last_hours(hours)
-        entries = parse_audit_log(await self._gateway().get("/system/auditlogs", params={
+        entries = parse_audit_log(await self._caller().gateway.get("/system/auditlogs", params={
             "fromtime": window.start_ms, "totime": window.end_ms,
         }))
         matching = [e for e in entries if not text or mentions(e, text)]
@@ -68,6 +70,6 @@ class SystemService:
         """Some keys lack the permission for these; say so in place."""
         try:
             return await gateway.get(path)
-        except Exception as exc:
+        except DomainError as exc:
             log.debug("GET %s unavailable", path, exc_info=True)
             return f"unavailable: {exc}"[:200]

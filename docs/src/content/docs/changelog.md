@@ -5,6 +5,28 @@ description: Changes to CV-CUE MCP.
 
 ## December 2026
 
+### New tool contract (breaking)
+
+Clients that only talk to Claude need no changes. Scripts and saved prompts that call the tools do:
+
+- `cvcue_api_execute` is replaced by `cvcue_api_read` (GET only) and `cvcue_api_write` (every other
+  method), so a client can allow reads without allowing writes.
+- Results have a `status` (`ok`, `confirm_required` or `error`) instead of `ok: true/false`, and are
+  also sent as MCP structured content. Failures set MCP's `isError` and carry an `error.code`. See
+  [Results and errors](/cv-cue-mcp/how-it-works/api-discovery/#results-and-errors).
+- The write preview is directly under `data`, and its `request` has the same fields for every tool
+  (`method`, `path`, and `query`, `body` and `version` when used): exactly what will be sent.
+- Unknown parameters and out-of-range values (such as `page_size` over 500) are refused instead of
+  being ignored or adjusted.
+
+Also new:
+
+- Every tool has a title and MCP annotations that say whether it reads, writes or destroys.
+- CV-CUE's explanation of an error comes back in `error.details`, with secrets masked.
+- A write whose response is too large to show is no longer reported as failed, and a write whose answer
+  was lost says that it may have been carried out.
+- "Writes are disabled" says how to enable them for that connection.
+
 - CV-CUE MCP now needs Python 3.14 or later. To update a local install, recreate its virtual
   environment with Python 3.14.
 

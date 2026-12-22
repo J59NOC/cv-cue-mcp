@@ -41,17 +41,23 @@ reconnect Claude.
 
 ## "Write operations are disabled for this connection"
 
-Writes are off for the connection, or the server doesn't allow them. See
+Writes are off for the connection, or the server doesn't allow them. The message says which, and how
+to turn them on. See
 [Enabling writes](/cv-cue-mcp/guides/writes/).
+
+## "Extra inputs are not permitted"
+
+The call used a parameter the tool doesn't have, so nothing was sent. Tools no longer ignore unknown
+parameters: a misspelt filter would have returned everything.
 
 ## "Request body contains the ***REDACTED*** placeholder"
 
 Claude read a record with masked secrets and tried to write it back. Remove those fields from the
 body, or supply the real values.
 
-## Response too large (413)
+## `response_too_large`
 
-`cvcue_api_execute` refuses responses over 100,000 characters and shows their shape. Narrow the
+`cvcue_api_read` refuses responses over 100,000 characters and shows their shape. Narrow the
 call with `fields`, paging, `locationid` or `modelspecific=false`. See [Limits](/cv-cue-mcp/reference/limits/).
 
 ## `SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD`

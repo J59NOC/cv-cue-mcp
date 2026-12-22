@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
+from ...domain.errors import GatewayAuthError, GatewayError, GatewayUnavailableError
 from ...domain.tenancy.credentials import CvcueCredentials
 
 log = logging.getLogger(__name__)
@@ -38,25 +39,7 @@ _WIRELESS_MANAGER = 2     # Launchpad service_type_id of CV-CUE (3 = Guest Manag
 _RETRY_BACKOFF = [1.0, 2.0, 4.0]
 _BINARY_TYPES = ("application/zip", "application/octet-stream", "application/pdf", "image/")
 _SESSION_TIMEOUT = 3600   # idle timeout requested at login (seconds)
-
-
-class CvcueAuthError(Exception):
-    """Raised when CV-CUE rejects the credentials."""
-
-
-class CvcueUnavailableError(CvcueAuthError):
-    """Couldn't log in because CV-CUE is unreachable or failing: says nothing about the credentials."""
-
-
-class CvcueAPIError(Exception):
-    """Raised on non-2xx responses after retries are exhausted."""
-
-    def __init__(self, status: int, method: str, path: str, body: str) -> None:
-        self.status = status
-        self.method = method
-        self.path = path
-        self.body = body
-        super().__init__(f"HTTP {status} {method} {path}: {body[:300]}")
+_MAX_ERROR_BODY = 4000    # characters of an error response passed on
 
 
 def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> dict[str, Any]:
@@ -90,7 +73,7 @@ def _pick_service(entries: list[dict], cid: str) -> tuple[str, str]:
             url_cid = parse_qs(parts.query).get("CID", [""])[0]
             found.append((f"{parts.scheme}://{parts.netloc}{parts.path.rstrip('/')}", url_cid))
     if not found:
-        raise CvcueAuthError(
+        raise GatewayAuthError(
             "Launchpad lists no CV-CUE Wireless Manager service for this key; set CVCUE_BASE_URL.",
         )
     return next((s for s in found if cid and s[1] == cid), found[0])
@@ -101,6 +84,8 @@ class CvcueClient:
 
     def __init__(self, creds: CvcueCredentials, transport: httpx.AsyncBaseTransport | None = None) -> None:
         self._creds = creds
+        self._base_url = creds.base_url      # both may be filled in by Launchpad
+        self._cid = creds.cid
         self._transport = transport
         self._http: httpx.AsyncClient | None = None
         self._lock = asyncio.Lock()
@@ -113,7 +98,7 @@ class CvcueClient:
 
     @property
     def base_url(self) -> str:
-        return self._creds.base_url
+        return self._base_url
 
     @property
     def logged_in(self) -> bool:
@@ -156,7 +141,7 @@ class CvcueClient:
         return self._http
 
     def _url(self, path: str) -> str:
-        return f"{self._creds.base_url}/{path.lstrip('/')}"
+        return f"{self._base_url}/{path.lstrip('/')}"
 
     async def _discover_base_url(self) -> None:
         """Find the CV-CUE (Wireless Manager) server for this API key via Launchpad."""
@@ -172,7 +157,7 @@ class CvcueClient:
                     break
                 refused.append(resp.status_code)
             else:
-                raise CvcueAuthError(f"Launchpad rejected the API key (HTTP {', then '.join(map(str, refused))})")
+                raise GatewayAuthError(f"Launchpad rejected the API key (HTTP {', then '.join(map(str, refused))})")
             resp.raise_for_status()
             log.info("Launchpad accepted the login type %s", type_name)
             services = (await lp.get(f"{LAUNCHPAD_URL}/services")).raise_for_status().json()
@@ -182,13 +167,13 @@ class CvcueClient:
                 log.debug("Launchpad logout failed", exc_info=True)
         entries = (services.get("data") or {}).get("customerServices") or []
         url, cid = _pick_service(entries, self._creds.cid)
-        self._creds.cid = self._creds.cid or cid
-        self._creds.base_url = f"{url}/wifi/api"
+        self._cid = self._creds.cid or cid
+        self._base_url = f"{url}/wifi/api"
         self._url_discovered, self._url_suspect = True, False
-        log.info("Discovered CV-CUE base URL via Launchpad: %s", self._creds.base_url)
+        log.info("Discovered CV-CUE base URL via Launchpad: %s", self._base_url)
 
     def _cid_params(self) -> dict[str, str]:
-        return {"CID": self._creds.cid} if self._creds.cid else {}
+        return {"CID": self._cid} if self._cid else {}
 
     async def login(self, *, force: bool = False, stale_gen: int | None = None) -> None:
         """
@@ -205,17 +190,20 @@ class CvcueClient:
             http.cookies.clear()
             try:
                 await self._login_locked(http)
-            except CvcueUnavailableError:
+            except GatewayUnavailableError:
                 self._logged_in = False
                 self._url_suspect = self._url_discovered
                 raise
-            except CvcueAuthError:
+            except GatewayAuthError:
                 self.auth_failed = True
                 raise
 
     async def _login_locked(self, http: httpx.AsyncClient) -> None:
-        if not self._creds.base_url or self._url_suspect:
-            await self._discover_base_url()
+        if not self._base_url or self._url_suspect:
+            try:
+                await self._discover_base_url()
+            except httpx.HTTPError as exc:
+                raise GatewayUnavailableError(f"Launchpad lookup failed: {exc}") from exc
         try:
             resp = await http.post(
                 self._url("session"),
@@ -223,32 +211,34 @@ class CvcueClient:
                 params=self._cid_params(),
             )
         except httpx.RequestError as exc:
-            raise CvcueUnavailableError(
-                f"Cannot reach CV-CUE at {self._creds.base_url}: {exc}. "
+            raise GatewayUnavailableError(
+                f"Cannot reach CV-CUE at {self._base_url}: {exc}. "
                 "Check CVCUE_BASE_URL (CV-CUE → System → Advanced Settings → Base URLs for APIs).",
             ) from exc
         if resp.status_code in _REJECTED:
-            raise CvcueAuthError(
+            raise GatewayAuthError(
                 f"CV-CUE rejected the {self._creds.auth_type} credentials "
-                f"(HTTP {resp.status_code}): {resp.text[:300]}",
+                f"(HTTP {resp.status_code})", status=resp.status_code, details=_error_body(resp),
             )
         if resp.status_code == HTTPStatus.NOT_FOUND:
-            raise CvcueAuthError(
-                f"POST {self._creds.base_url}/session returned 404 — CVCUE_BASE_URL is probably "
+            raise GatewayAuthError(
+                f"POST {self._base_url}/session returned 404 — CVCUE_BASE_URL is probably "
                 "missing the API path. Copy it from CV-CUE → System → Advanced Settings → "
                 "Base URLs for APIs.",
             )
         if resp.is_server_error or resp.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise CvcueUnavailableError(f"Login failed (HTTP {resp.status_code}): {resp.text[:300]}")
+            raise GatewayUnavailableError(f"Login failed (HTTP {resp.status_code})", status=resp.status_code,
+                                          details=_error_body(resp))
         if not resp.is_success:
-            raise CvcueAuthError(f"Login failed (HTTP {resp.status_code}): {resp.text[:300]}")
+            raise GatewayAuthError(f"Login failed (HTTP {resp.status_code})", status=resp.status_code,
+                                   details=_error_body(resp))
         try:
             self.session_info = resp.json()
         except ValueError:
             self.session_info = None
         self._logged_in = True
         self._session_gen += 1
-        log.info("CV-CUE session established → %s", self._creds.base_url)
+        log.info("CV-CUE session established → %s", self._base_url)
 
     # ------------------------------------------------------------------
     # Requests
@@ -284,7 +274,11 @@ class CvcueClient:
                 log.warning("Request error (attempt %d): %s", attempt + 1, exc)
                 unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
                 if not (may_retry and (idempotent or unsent)):
-                    raise
+                    raise GatewayUnavailableError(
+                        f"{method} {path} got no answer from CV-CUE ({type(exc).__name__}: {exc})."
+                        + ("" if unsent or method.upper() == "GET" else
+                           " It may still have been carried out: check before trying again."),
+                    ) from exc
                 await asyncio.sleep(_RETRY_BACKOFF[attempt])
                 attempt += 1
                 continue
@@ -310,20 +304,12 @@ class CvcueClient:
     async def get(self, path: str, **kw: Any) -> Any:
         return await self.request("GET", path, **kw)
 
-    async def post(self, path: str, **kw: Any) -> Any:
-        return await self.request("POST", path, **kw)
-
-    async def put(self, path: str, **kw: Any) -> Any:
-        return await self.request("PUT", path, **kw)
-
-    async def delete(self, path: str, **kw: Any) -> Any:
-        return await self.request("DELETE", path, **kw)
-
 
 def _decode(resp: httpx.Response, method: str, path: str) -> Any:
-    """The JSON (or text) body, or CvcueAPIError for a failed request."""
+    """The JSON (or text) body, or GatewayError for a failed request."""
     if not resp.is_success:
-        raise CvcueAPIError(resp.status_code, method, path, resp.text)
+        raise GatewayError(f"CV-CUE answered {method} {path} with HTTP {resp.status_code}",
+                           status=resp.status_code, details=_error_body(resp))
     if resp.headers.get("Deprecated", "").lower() == "yes":
         log.info("CV-CUE marked %s %s as deprecated", method, path)
     if resp.status_code == HTTPStatus.NO_CONTENT or not resp.content:
@@ -332,6 +318,16 @@ def _decode(resp: httpx.Response, method: str, path: str) -> Any:
         return resp.json()
     except ValueError:
         return _binary_note(resp) if _is_binary(resp) else resp.text
+
+
+def _error_body(resp: httpx.Response) -> Any:
+    """CV-CUE's explanation. JSON stays structured, so that secrets in it can be masked by field name."""
+    if len(resp.text) > _MAX_ERROR_BODY:
+        return f"(omitted: {len(resp.text):,} characters)"
+    try:
+        return resp.json()
+    except ValueError:
+        return resp.text or None
 
 
 def _is_binary(resp: httpx.Response) -> bool:

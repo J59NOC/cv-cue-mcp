@@ -12,15 +12,22 @@ Layered (DDD style); dependencies only point inwards, and `tests/test_architectu
 
 - `domain/`: concepts and rules, no frameworks or I/O. `network/` (APs, clients, locations, events...),
   `catalog/` (API spec, caveats, notes), `safety/` (redaction, write guard), `tenancy/` (credentials, accounts).
-- `application/`: one service per area, using the ports in `ports.py`. Every write goes through `WriteGate`.
+- `application/`: one service per area, using the ports in `ports.py`. `Caller` (`caller.py`) is who a call is
+  made for: gateway, write permission, write guard, notes. It's the only thing that differs between local and
+  hosted. Services read with `gateway.get()`; every write is a `WriteRequest` sent by `WriteGate.send()`.
+  `hosted/` holds what only the hosted app needs.
 - `infrastructure/`: adapters for CV-CUE, SQLite, files and Google.
-- `presentation/`: `mcp/` (thin tools, prompts) and `web/` (browser routes, OAuth, middleware).
+- `presentation/`: `mcp/` (thin tools, prompts, `toolkit.py`, `results.py`) and `web/` (browser routes, OAuth, middleware).
 
 Outside the four layers: `config/` (settings from the environment) and `bootstrap/` (wires it all
 together: `local.py`, `hosted.py`).
 
 CV-CUE records stay plain dicts so unknown fields survive; domain classes wrap them.
-New tool: domain rule if any → service method → thin function in `presentation/mcp/tools/` → `registry.py`.
+New tool: domain rule if any → service method → thin function in `presentation/mcp/tools/`, decorated with
+`@tool("Title", Effect.…)` (a new file also needs a line in `registry.py`). The title, group and effect give the
+MCP annotations, the server instructions and the docs' tool reference; don't list tools anywhere else.
+Tools return data, or an `Outcome` to add a message, and raise a `DomainError` subclass (`domain/errors.py`) to fail.
+Only `config/` and `__main__.py` read environment variables.
 
 ## Linting
 

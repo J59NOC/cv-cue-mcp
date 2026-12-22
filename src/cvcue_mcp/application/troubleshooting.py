@@ -7,13 +7,13 @@ import logging
 from collections.abc import Awaitable
 from typing import Any
 
-from ..domain.errors import DomainError
+from ..domain.errors import DomainError, NotFoundError
 from ..domain.network.clients import WifiClient
 from ..domain.network.experience import application_health, connectivity_tests, tests_rollup
 from ..domain.network.mac import MacAddress
 from ..domain.network.timestamps import TimeWindow, iso
+from .caller import CurrentCaller
 from .paging import fetch_all, fetch_page, page_params, rows_of
-from .ports import GatewayProvider
 
 log = logging.getLogger(__name__)
 
@@ -27,18 +27,18 @@ async def _section(call: Awaitable[Any]) -> Any:
     """One part of a report: a failure (e.g. missing permission) is reported in place."""
     try:
         return await call
-    except Exception as exc:
+    except DomainError as exc:
         log.debug("Report section unavailable", exc_info=True)
-        return {"error": f"{type(exc).__name__}: {exc}"[:300]}
+        return {"error": str(exc)[:300], **({"details": exc.details} if exc.details else {})}
 
 
 class TroubleshootingService:
-    def __init__(self, gateway: GatewayProvider) -> None:
-        self._gateway = gateway
+    def __init__(self, caller: CurrentCaller) -> None:
+        self._caller = caller
 
     async def network_health(self, location_id: int | None, hours: float, ssid: list[str] | None) -> Any:
         window = TimeWindow.last_hours(hours)
-        data = await self._gateway().get("/troubleshooting/networkhealth", params={
+        data = await self._caller().gateway.get("/troubleshooting/networkhealth", params={
             **page_params(0, 100), "locationid": location_id, "ssid": ssid,
             "fromtime": window.start_ms, "totime": window.end_ms,
         })
@@ -54,14 +54,14 @@ class TroubleshootingService:
     async def application_health(self, location_id: int | None, hours: float, *, ssid: str | None,
                                  category: str) -> dict:
         window = TimeWindow.last_hours(hours)
-        apps = application_health(rows_of(await self._gateway().get("/applications/health", params={
+        apps = application_health(rows_of(await self._caller().gateway.get("/applications/health", params={
             "locationid": location_id, "ssid": ssid, "applicationcategory": category.upper(),
             "fromtime": window.start_ms, "totime": window.end_ms,
         })))
         return {"hours": hours, "count": len(apps), "applications": apps}
 
     async def connectivity_tests(self, location_id: int | None, hours: float, limit: int) -> dict:
-        gateway = self._gateway()
+        gateway = self._caller().gateway
         window = TimeWindow.last_hours(hours)
         (sessions, total), details = await asyncio.gather(
             fetch_all(gateway, _TESTS, {"locationid": location_id}, max_items=_MAX_TESTS),
@@ -80,7 +80,7 @@ class TroubleshootingService:
                             hours: float, ssid: str | None, ap_name: str | None, start: int,
                             page_size: int) -> dict:
         window = TimeWindow.last_hours(hours)
-        rows, total = await fetch_page(self._gateway(), CLIENT_EVENTS, {
+        rows, total = await fetch_page(self._caller().gateway, CLIENT_EVENTS, {
             "locationid": location_id,
             "clienteventtype": event_type or ["Failure"],
             "fromtime": window.start_ms, "totime": window.end_ms,
@@ -90,13 +90,13 @@ class TroubleshootingService:
         return {"total": total, "count": len(rows), "events": rows}
 
     async def device_logs(self, location_id: int | None, start: int, page_size: int) -> dict:
-        rows, total = await fetch_page(self._gateway(), "/troubleshooting/devicelogs", {
+        rows, total = await fetch_page(self._caller().gateway, "/troubleshooting/devicelogs", {
             "locationid": location_id, "sortascending": False,
         }, start, page_size)
         return {"total": total, "count": len(rows), "logs": rows}
 
     async def client_report(self, mac_address: str, hours: float) -> dict:
-        gateway = self._gateway()
+        gateway = self._caller().gateway
         mac = MacAddress.parse(mac_address)
         window = TimeWindow.last_hours(hours)
         between = {"fromtime": window.start_ms, "totime": window.end_ms}
@@ -116,10 +116,10 @@ class TroubleshootingService:
         lookup_failed = isinstance(record, dict) and "error" in record
         rows = [] if lookup_failed else rows_of(record)
         no_history = (isinstance(history, list) and not history) or (
-            isinstance(history, dict) and "CLIENT_RECORD_NOT_FOUND" in str(history.get("error", ""))
+            isinstance(history, dict) and "CLIENT_RECORD_NOT_FOUND" in str(history) and "error" in history
         )
         if not rows and not lookup_failed and no_history:
-            raise DomainError(f"Client {mac} not found in CV-CUE (no client record and no association history)")
+            raise NotFoundError(f"Client {mac} not found in CV-CUE (no client record and no association history)")
         return {
             "mac": mac,
             "window": {"from": iso(window.start_ms), "to": iso(window.end_ms)},

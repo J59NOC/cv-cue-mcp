@@ -16,6 +16,7 @@ ALLOWED = {
     "infrastructure": {"domain", "application", "config"},
     "presentation": {"domain", "application", "config"},
 }
+MAY_READ_ENVIRONMENT = {"config", "__main__.py"}
 FRAMEWORKS = {"mcp", "httpx", "starlette", "pydantic", "cryptography", "sqlite3", "uvicorn", "itsdangerous"}
 
 
@@ -50,3 +51,19 @@ def test_core_is_framework_free(layer: str) -> None:
         used = {name.split(".")[0] for name in imports(path)}
         assert not used & FRAMEWORKS, f"{path.relative_to(ROOT)} imports {used & FRAMEWORKS}"
         assert "os" not in used, f"{path.relative_to(ROOT)} reads the environment or file system"
+
+
+def attributes(path: Path) -> set[str]:
+    return {n.attr for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Attribute)}
+
+
+def test_only_the_write_gate_can_change_the_network() -> None:
+    """request() sends any method; everything else in the use cases only has get()."""
+    users = {p.name for p in (ROOT / "application").rglob("*.py") if "request" in attributes(p)}
+    assert users == {"write_gate.py"}
+
+
+def test_settings_are_read_in_one_place() -> None:
+    for path in ROOT.rglob("*.py"):
+        if path.relative_to(ROOT).parts[0] not in MAY_READ_ENVIRONMENT:
+            assert "environ" not in attributes(path), f"{path.relative_to(ROOT)} reads the environment"

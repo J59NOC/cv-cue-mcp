@@ -5,15 +5,15 @@ from typing import Any
 import pytest
 
 from cvcue_mcp.application import paging
+from cvcue_mcp.application.caller import Caller, CurrentCaller
 from cvcue_mcp.application.clients import ClientService
 from cvcue_mcp.application.events import EventService
 from cvcue_mcp.application.troubleshooting import TroubleshootingService
 from cvcue_mcp.application.write_gate import WriteGate
-from cvcue_mcp.domain.errors import DomainError
+from cvcue_mcp.domain.errors import DomainError, GatewayError
 from cvcue_mcp.domain.network.access_points import AccessPoint
 
 MAC = "AA:BB:CC:DD:EE:FF"
-GATE = WriteGate(lambda: False, lambda: None)
 
 
 class FakeGateway:
@@ -28,6 +28,10 @@ class FakeGateway:
     async def get(self, path: str, params: dict | None = None) -> Any:
         self.calls.append((path, params or {}))
         return self.reply(path, params or {})
+
+
+def as_caller(gateway: FakeGateway) -> CurrentCaller:
+    return lambda: Caller(gateway)
 
 
 def paged(key: str, rows: list, *, cap: int = 500, total: bool = True) -> Callable[[str, dict], dict]:
@@ -53,7 +57,7 @@ def events(n: int, high_from: int, step_ms: int = 1000) -> list[dict]:
 
 async def query(rows: list[dict], **kw: Any) -> dict:
     args = {"location_id": None, "hours": 24, "severity": None, "text": None, "mac_address": None, "limit": 100}
-    return await EventService(lambda: FakeGateway(paged("eventList", rows))).query(**{**args, **kw})
+    return await EventService(as_caller(FakeGateway(paged("eventList", rows)))).query(**{**args, **kw})
 
 
 async def test_severity_filter_searches_the_whole_window() -> None:
@@ -73,19 +77,20 @@ async def test_event_search_stops_at_the_window_and_the_scan_limit() -> None:
 
 async def test_ipv6_clients_are_searched_by_their_own_field() -> None:
     gw = FakeGateway(lambda _p, q: {"clientList": [{"macAddress": MAC}] if "ipv6addresses" in q else []})
-    assert (await ClientService(lambda: gw, GATE).find("2001:db8::1"))["matched_on"] == "ipv6addresses"
+    service = ClientService(as_caller(gw), WriteGate(as_caller(gw)))
+    assert (await service.find("2001:db8::1"))["matched_on"] == "ipv6addresses"
 
 
 async def test_failed_client_lookup_is_not_reported_as_not_found() -> None:
     def reply(path: str, _q: dict) -> Any:
         if path == "/clients":
-            raise RuntimeError("HTTP 500")
+            raise GatewayError("HTTP 500")
         return []
 
-    d = await TroubleshootingService(lambda: FakeGateway(reply)).client_report(MAC, 1)
+    d = await TroubleshootingService(as_caller(FakeGateway(reply))).client_report(MAC, 1)
     assert "HTTP 500" in d["client"]["error"]
     with pytest.raises(DomainError, match="not found"):
-        await TroubleshootingService(lambda: FakeGateway(lambda _p, _q: [])).client_report(MAC, 1)
+        await TroubleshootingService(as_caller(FakeGateway(lambda _p, _q: []))).client_report(MAC, 1)
 
 
 def test_ap_radio_fields_and_ignored_config() -> None:
@@ -99,6 +104,6 @@ def test_ap_radio_fields_and_ignored_config() -> None:
 @pytest.mark.parametrize(("count", "total", "truncated"), [(1200, 1200, False), (5400, 5000, True)])
 async def test_event_summary_counts_the_window(count: int, total: int, truncated: object) -> None:
     gw = FakeGateway(paged("eventList", events(count, high_from=1000)))
-    d = await EventService(lambda: gw).summary(None, 24)
+    d = await EventService(as_caller(gw)).summary(None, 24)
     assert (d["total_events"], d["truncated"]) == (total, truncated)
     assert d["by_severity"] == {"LOW": 1000, "HIGH": total - 1000}

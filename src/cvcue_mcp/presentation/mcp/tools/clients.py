@@ -5,15 +5,18 @@ from typing import Annotated
 from pydantic import Field
 
 from ....application.clients import ClientService
-from ..toolkit import CONFIRM_HELP, ToolRegistrar, ok
+from ....application.outcome import Outcome
+from ..params import Confirm, ConfirmToken, LocationScope, PageSize, Start
+from ..toolkit import Effect, Toolbox
 
 
-def register(tool: ToolRegistrar, clients: ClientService) -> None:
+def register(toolbox: Toolbox, clients: ClientService) -> None:
+    tool = toolbox.group("Clients")
 
-    @tool
+    @tool("List clients")
     async def cvcue_list_clients(
         *,
-        location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
+        location_id: LocationScope = None,
         active: Annotated[bool | None, Field(description=(
             "true = currently connected (default), false = disconnected/historic"
         ))] = True,
@@ -25,8 +28,8 @@ def register(tool: ToolRegistrar, clients: ClientService) -> None:
             "WIPS classification: AUTHORIZED, EXTERNAL (neighbours' devices the sensors overhear), "
             "UNCATEGORIZED, ROGUE, GUEST"
         ))] = None,
-        start: Annotated[int, Field(description="0-based record offset")] = 0,
-        page_size: Annotated[int, Field(description="Records per page (max 500)")] = 50,
+        start: Start = 0,
+        page_size: PageSize = 50,
     ) -> dict:
         """
         List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data
@@ -36,12 +39,12 @@ def register(tool: ToolRegistrar, clients: ClientService) -> None:
         (group EXTERNAL, usually neighbours). Each row has `group`; pass
         group='AUTHORIZED' or use cvcue_client_health_summary for your own clients.
         """
-        return ok(await clients.list(
+        return await clients.list(
             location_id=location_id, active=active, ssid=ssid, associated_ap=associated_ap,
             username=username, os_type=os_type, group=group, start=start, page_size=page_size,
-        ))
+        )
 
-    @tool
+    @tool("Find client")
     async def cvcue_find_client(
         query: Annotated[str, Field(description="Client MAC, IP address, username or device name")],
     ) -> dict:
@@ -49,11 +52,11 @@ def register(tool: ToolRegistrar, clients: ClientService) -> None:
         Find a client by MAC, IP, username or device name (active or recently seen).
         Tries the most specific field first and returns all matches.
         """
-        return ok(await clients.find(query))
+        return await clients.find(query)
 
-    @tool
+    @tool("Summarize client health")
     async def cvcue_client_health_summary(
-        location_id: Annotated[int | None, Field(description="Scope to a location subtree")] = None,
+        location_id: LocationScope = None,
     ) -> dict:
         """
         Rollup of clients connected to your managed APs: totals by SSID, AP,
@@ -62,24 +65,24 @@ def register(tool: ToolRegistrar, clients: ClientService) -> None:
         (`detected_not_connected`, by WIPS group) and left out of the breakdowns.
         truncated=true means there were more records than could be read (10000).
         """
-        return ok(await clients.health_summary(location_id))
+        return await clients.health_summary(location_id)
 
-    @tool
+    @tool("Show client association history")
     async def cvcue_client_association_history(
         mac_address: Annotated[str, Field(description="Client MAC address")],
     ) -> dict:
         """Recent associations for a client (which APs/SSIDs it joined and when)."""
-        return ok(await clients.association_history(mac_address))
+        return await clients.association_history(mac_address)
 
-    @tool
+    @tool("Disconnect client", Effect.DESTRUCTIVE)
     async def cvcue_disconnect_client(
         *,
         mac_address: Annotated[str, Field(description="Client MAC address to disconnect")],
-        confirm: Annotated[bool, Field(description="Must be true to proceed")] = False,
-        confirm_token: Annotated[str | None, Field(description=CONFIRM_HELP)] = None,
-    ) -> dict:
+        confirm: Confirm = False,
+        confirm_token: ConfirmToken = None,
+    ) -> Outcome:
         """
         Force-disconnect (deauthenticate) a wireless client. The client may reconnect.
-        Requires CVCUE_ENABLE_WRITES=true and confirm=true.
+        Requires writes to be enabled for this connection, and confirm=true.
         """
-        return ok(*await clients.disconnect(mac_address, confirm=confirm, confirm_token=confirm_token))
+        return await clients.disconnect(mac_address, confirm=confirm, confirm_token=confirm_token)

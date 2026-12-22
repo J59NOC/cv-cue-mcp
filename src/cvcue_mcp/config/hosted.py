@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from .env import truthy
+from .tools import ToolSettings
 
 
-@dataclass
+@dataclass(frozen=True)
 class HostedSettings:
     public_url: str = "http://localhost:8080"
     master_key: str = ""
@@ -22,6 +23,10 @@ class HostedSettings:
     allowed_host_suffixes: tuple[str, ...] = (".wifi.arista.com",)
     pool_max: int = 256
     pool_idle_ttl: float = 900.0
+    registrations_per_minute: int = 5      # OAuth client registrations, per IP
+    http_host: str = "0.0.0.0"  # noqa: S104 - a public server in a container
+    http_port: int = 8080
+    tools: ToolSettings = field(default_factory=ToolSettings)
 
     @property
     def google_enabled(self) -> bool:
@@ -43,6 +48,10 @@ class HostedSettings:
             allowed_host_suffixes=tuple(x.strip().lower() for x in suffixes.split(",") if x.strip()),
             pool_max=int(e("CVCUE_POOL_MAX", "256")),
             pool_idle_ttl=float(e("CVCUE_POOL_IDLE_TTL", "900")),
+            registrations_per_minute=int(e("CVCUE_REGISTER_PER_MINUTE", "5")),
+            http_host=e("MCP_HTTP_HOST", cls.http_host),
+            http_port=int(e("PORT") or e("MCP_HTTP_PORT") or cls.http_port),
+            tools=ToolSettings.from_env(),
         )
         missing = [n for n, v in (("CVCUE_PUBLIC_URL", s.public_url), ("CVCUE_MASTER_KEY", s.master_key),
                                   ("CVCUE_SESSION_SECRET", s.session_secret)) if not v]

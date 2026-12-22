@@ -30,25 +30,9 @@ Who did what in CV-CUE: logins and configuration changes with date (GMT), user, 
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 | `text` | string | `None` | Only entries containing this text in any column: a login name, host, type, message... |
-| `limit` | int | `100` | Max entries (default 100, max 500) |
-
-## Connections (hosted, signed-in users)
-
-### `cvcue_list_connections`
-
-List your saved CV-CUE connections (signed-in users only) and which one is in use. Use cvcue_use_connection to switch before working on another CV-CUE account.
-
-_No parameters._
-
-### `cvcue_use_connection`
-
-Make another saved connection the default. Takes effect from the NEXT tool call (the current call still used the previous connection).
-
-| Parameter | Type | Default | Description |
-|---|---|---|---|
-| `name` | string | **required** | Connection name from cvcue_list_connections (case-insensitive) |
+| `limit` | int, 1 to 500 | `100` | Max entries |
 
 ## Locations
 
@@ -70,20 +54,20 @@ Get one location with its path and direct children.
 
 ### `cvcue_create_location` ✎
 
-Create a folder or floor location under a parent. Requires CVCUE_ENABLE_WRITES=true.
+Create a folder or floor location under a parent. Requires writes to be enabled for this connection.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `name` | string | **required** | Name of the new location |
 | `parent_id` | int | **required** | Parent location id (folders only can hold children) |
-| `location_type` | string | `'folderlocation'` | 'folderlocation' (campus/building) or 'floorlocation' |
+| `location_type` | `folderlocation` \| `floorlocation` | `'folderlocation'` | folderlocation: a campus or building |
 | `timezone_id` | string | `'UTC'` | Java timezone id, e.g. 'America/Los_Angeles'. Folders only: CV-CUE makes floors inherit the parent folder's timezone |
 | `venue_id` | string | `None` | Optional venue id / label |
 | `confirm_token` | string | `None` | Only when write guard asked for it: the confirm_token from the preview, sent after the user approved. Leave empty otherwise. |
 
 ### `cvcue_delete_location` ✎ 🔒
 
-Delete a location AND all of its child locations. Irreversible. Requires CVCUE_ENABLE_WRITES=true and confirm=true.
+Delete a location AND all of its child locations. Irreversible. Requires writes to be enabled for this connection, and confirm=true.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -105,7 +89,7 @@ List managed Arista APs (GET /manageddevices/aps) with status, model, firmware, 
 | `model` | string[] | `None` | Model(s), e.g. ['C-360'] |
 | `software_version` | string[] | `None` | Firmware version(s) |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `50` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `50` | Records per page |
 | `include_radios` | bool | `False` | Include per-radio details |
 
 ### `cvcue_get_ap`
@@ -134,11 +118,11 @@ List Wi-Fi radios across managed APs (channel, width, tx power, noise, RF utiliz
 | `ap_name` | string[] | `None` | Filter by AP name(s) |
 | `active` | bool | `None` | Only active/inactive radios |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `100` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `100` | Records per page |
 
 ### `cvcue_reboot_aps` ✎ 🔒
 
-Reboot one or more managed APs (clients will be disconnected). Requires CVCUE_ENABLE_WRITES=true and confirm=true.
+Reboot one or more managed APs (clients will be disconnected). Requires writes to be enabled for this connection, and confirm=true.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -162,7 +146,7 @@ List Wi-Fi clients (GET /clients) with SSID, AP, signal, protocol, data rates, I
 | `os_type` | string[] | `None` | OS type(s), e.g. ['iOS', 'Windows'] |
 | `group` | string | `None` | WIPS classification: AUTHORIZED, EXTERNAL (neighbours' devices the sensors overhear), UNCATEGORIZED, ROGUE, GUEST |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `50` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `50` | Records per page |
 
 ### `cvcue_find_client`
 
@@ -190,7 +174,7 @@ Recent associations for a client (which APs/SSIDs it joined and when).
 
 ### `cvcue_disconnect_client` ✎ 🔒
 
-Force-disconnect (deauthenticate) a wireless client. The client may reconnect. Requires CVCUE_ENABLE_WRITES=true and confirm=true.
+Force-disconnect (deauthenticate) a wireless client. The client may reconnect. Requires writes to be enabled for this connection, and confirm=true.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -229,7 +213,7 @@ Live monitoring data per SSID/WLAN (GET /manageddevices/aps/wlans): which SSIDs 
 
 ### `cvcue_delete_ssid` ✎ 🔒
 
-Delete an SSID profile. Fails if the profile is still referenced by a device template (check GET /deviceconfiguration/ssidprofiles/{templateid}/references). Requires CVCUE_ENABLE_WRITES=true and confirm=true.
+Delete an SSID profile. Fails if the profile is still referenced by a device template (check GET /deviceconfiguration/ssidprofiles/{templateid}/references). Requires writes to be enabled for this connection, and confirm=true.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -237,7 +221,7 @@ Delete an SSID profile. Fails if the profile is still referenced by a device tem
 | `confirm` | bool | `False` | Must be true to proceed |
 | `confirm_token` | string | `None` | Only when write guard asked for it: the confirm_token from the preview, sent after the user approved. Leave empty otherwise. |
 
-## Events and WIPS
+## Events
 
 ### `cvcue_query_events`
 
@@ -246,11 +230,11 @@ Recent CV-CUE events/alerts (WIPS, connectivity, system), newest first, with sev
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 | `severity` | string[] | `None` | Keep only these severities (e.g. ['HIGH','MEDIUM']) |
 | `text` | string | `None` | Case-insensitive substring match on the event summary |
 | `mac_address` | string[] | `None` | Events involving these device MACs |
-| `limit` | int | `100` | Max events returned (default 100, max 1000) |
+| `limit` | int, 1 to 1000 | `100` | Max events returned |
 
 ### `cvcue_event_summary`
 
@@ -259,7 +243,9 @@ Summarize events in a time window: totals by severity, category and type, the mo
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
+
+## WIPS
 
 ### `cvcue_list_rogue_aps`
 
@@ -267,11 +253,11 @@ List APs detected by CV-CUE WIPS sensors by classification (rogue, external neig
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `group` | string | `'ROGUE'` | Classification: ROGUE (default), EXTERNAL, UNCATEGORIZED, AUTHORIZED |
+| `group` | `ROGUE` \| `EXTERNAL` \| `UNCATEGORIZED` \| `AUTHORIZED` | `'ROGUE'` | Classification |
 | `location_id` | int | `None` | Scope to a location subtree |
 | `active_only` | bool | `True` | Only APs currently seen on the air |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `50` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `50` | Records per page |
 
 ### `cvcue_rogue_ap_summary`
 
@@ -290,7 +276,7 @@ Key network health metrics for a location and each child location: connectivity 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `location_id` | int | `None` | Location to analyse (children are broken out) |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 | `ssid` | string[] | `None` | Limit to SSID(s) |
 
 ### `cvcue_application_health`
@@ -300,9 +286,9 @@ Users' experience of each monitored application (Teams, Zoom, web...): time with
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 | `ssid` | string | `None` | Limit to one SSID |
-| `category` | string | `'ANY'` | Kind of application |
+| `category` | `ANY` \| `VOIP` \| `TCP` | `'ANY'` | Kind of application |
 
 ### `cvcue_connectivity_tests`
 
@@ -311,8 +297,8 @@ Results of client connectivity tests, where an AP acts as a client of another AP
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
-| `limit` | int | `50` | Max tests listed (default 50, max 200) |
+| `hours` | number | `24` | Look-back window in hours |
+| `limit` | int, 1 to 200 | `50` | Max tests listed |
 
 ### `cvcue_client_events`
 
@@ -323,11 +309,11 @@ Client connection event logs reported by APs (association, authentication, DHCP,
 | `mac_address` | string | `None` | Limit to one client MAC |
 | `event_type` | string[] | `None` | Any of Failure, Success, Intermediate (default: Failure) |
 | `location_id` | int | `None` | Scope to a location subtree |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 | `ssid` | string | `None` | SSID name pattern |
 | `ap_name` | string | `None` | AP name pattern |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `100` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `100` | Records per page |
 
 ### `cvcue_device_logs`
 
@@ -337,7 +323,7 @@ Consolidated AP/device event logs (reboots, crashes, config, upgrades), newest f
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `100` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `100` | Records per page |
 
 ### `cvcue_troubleshoot_client`
 
@@ -346,7 +332,7 @@ One-shot client troubleshooting: current client record, recent associations, con
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `mac_address` | string | **required** | Client MAC address |
-| `hours` | number | `24` | Look-back window in hours (default 24) |
+| `hours` | number | `24` | Look-back window in hours |
 
 ## Wired
 
@@ -358,7 +344,7 @@ List switches discovered via AP uplinks (LLDP): name, vendor, chassis id, number
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `50` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `50` | Records per page |
 
 ### `cvcue_list_wired_clients`
 
@@ -368,9 +354,9 @@ List wired hosts seen on AP LAN ports (MAC, IP, VLAN, port, auth status, traffic
 |---|---|---|---|
 | `location_id` | int | `None` | Scope to a location subtree |
 | `start` | int | `0` | 0-based record offset |
-| `page_size` | int | `50` | Records per page (max 500) |
+| `page_size` | int, 1 to 500 | `50` | Records per page |
 
-## Full API discovery
+## Full API
 
 ### `cvcue_api_modules`
 
@@ -380,14 +366,14 @@ _No parameters._
 
 ### `cvcue_api_search`
 
-Search CV-CUE API endpoints (step 2 of API discovery). Matches every word of `keyword` against path, operationId, summary and description. Use cvcue_api_schema on a result before cvcue_api_execute. `deprecated` marks endpoints Arista is retiring (listed last; prefer another one) and `limitation` those cvcue_api_execute can't fully serve.
+Search CV-CUE API endpoints (step 2 of API discovery). Matches every word of `keyword` against path, operationId, summary and description. Use cvcue_api_schema on a result before calling it. `deprecated` marks endpoints Arista is retiring (listed last; prefer another one) and `limitation` those the API tools can't fully serve.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `keyword` | string | **required** | Search term, e.g. 'reboot', 'ssid', 'packet capture', 'rogue' |
 | `module` | string | `None` | Optional module filter (from cvcue_api_modules) |
-| `method_filter` | string | `None` | Optional HTTP method: GET/POST/PUT/DELETE |
-| `limit` | int | `40` | Max results (default 40) |
+| `method_filter` | `GET` \| `POST` \| `PUT` \| `PATCH` \| `DELETE` | `None` | Only this HTTP method |
+| `limit` | int | `40` | Max results |
 
 ### `cvcue_api_schema`
 
@@ -396,21 +382,33 @@ Get parameters, request body and response schema for one endpoint (step 3 of API
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `path` | string | **required** | API path exactly as in search results, e.g. '/clients/{macaddress}/associationhistory' |
-| `method` | string | `'GET'` | HTTP method |
-| `ref_depth` | int | `3` | How deep to inline $ref schemas (0-6, default 3) |
+| `method` | `GET` \| `POST` \| `PUT` \| `PATCH` \| `DELETE` | `'GET'` | HTTP method |
+| `ref_depth` | int, 0 to 6 | `3` | How deep to inline $ref schemas |
 
-### `cvcue_api_execute`
+### `cvcue_api_read`
 
-Execute ANY CV-CUE API call (step 4 of API discovery). Paths are relative to the API base URL (…/wifi/api). Most list endpoints page with startindex (0-based offset) + pagesize, and accept locationid to scope results to a location subtree (see cvcue_list_locations). Examples: GET /system/version GET /manageddevices/aps query_params={"pagesize": 20, "active": true} GET /clients/{macaddress}/associationhistory path_params={"macaddress": "AA:BB:CC:DD:EE:FF"} GET /troubleshooting/clientevents query_params={"fromtime": <epoch ms>, "pagesize": 50} Large responses: many GETs accept fields=[...] for a selective fetch (a field that doesn't support it fails with SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD — drop that field and retry). /deviceconfiguration/devicetemplates is huge unless you pass modelspecific=false. Oversized results are refused with a shape preview. CSV and plain-text endpoints return text. File uploads (imports, certificates, images) aren't supported, and binary downloads are only described. Secret values (passphrases, RADIUS secrets...) come back as ***REDACTED***. Never send that placeholder back in a write body — omit the field or supply the real value. Non-GET calls require writes to be enabled for this connection. If write guard is on, the first attempt returns a preview and a confirm_token instead of writing: show it to the user and, after an explicit yes, repeat the identical call with confirm_token.
+GET any CV-CUE API endpoint (step 4 of API discovery). Never changes anything. Paths are relative to the API base URL (…/wifi/api). Most list endpoints page with startindex (0-based offset) + pagesize, and accept locationid to scope results to a location subtree (see cvcue_list_locations). Examples: /system/version /manageddevices/aps query_params={"pagesize": 20, "active": true} /clients/{macaddress}/associationhistory path_params={"macaddress": "AA:BB:CC:DD:EE:FF"} /troubleshooting/clientevents query_params={"fromtime": <epoch ms>, "pagesize": 50} Large responses: many GETs accept fields=[...] for a selective fetch (a field that doesn't support it fails with SELECTIVE_FETCH_OR_UPDATE_NOT_SUPPORTED_FOR_FIELD — drop that field and retry). /deviceconfiguration/devicetemplates is huge unless you pass modelspecific=false. Oversized results are refused with a shape preview. CSV and plain-text endpoints return text; binary downloads are only described. Secret values (passphrases, RADIUS secrets...) come back as ***REDACTED***.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `method` | string | **required** | HTTP method: GET, POST, PUT, DELETE |
 | `path` | string | **required** | API path, e.g. '/manageddevices/aps' or '/clients/{macaddress}/snapshots' |
 | `path_params` | object | `None` | Substitutions for {placeholders} in path |
 | `query_params` | object | `None` | Query parameters (lists become repeated params) |
-| `body` | object \| any[] \| string | `None` | JSON request body for POST/PUT/DELETE |
-| `version` | string | `None` | Optional module API Version header (default: server latest) |
+| `body` | object \| any[] | `None` | JSON filter, only for the few GET endpoints whose schema has a requestBody |
+| `version` | string | `None` | Module API Version header (default: server latest) |
+
+### `cvcue_api_write` ✎
+
+Call any CV-CUE API endpoint that isn't a GET. Prefer a curated tool where there is one. Requires writes to be enabled for this connection. If write guard is on, the first attempt returns status "confirm_required" with a preview and a confirm_token instead of writing: show it to the user and, after an explicit yes, repeat the identical call with confirm_token. Never send the ***REDACTED*** placeholder back: omit the field or supply the real value. File uploads (imports, certificates, images) aren't supported.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `method` | `POST` \| `PUT` \| `PATCH` \| `DELETE` | **required** | HTTP method |
+| `path` | string | **required** | API path, e.g. '/manageddevices/aps' or '/clients/{macaddress}/snapshots' |
+| `path_params` | object | `None` | Substitutions for {placeholders} in path |
+| `query_params` | object | `None` | Query parameters (lists become repeated params) |
+| `body` | object \| any[] \| string | `None` | JSON request body |
+| `version` | string | `None` | Module API Version header (default: server latest) |
 | `confirm_token` | string | `None` | Only when write guard asked for it: the confirm_token from the preview, sent after the user approved. Leave empty otherwise. |
 
 ## Endpoint notes
@@ -432,3 +430,19 @@ Delete one of your endpoint notes (for example, one that turned out to be wrong)
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `note_id` | string | **required** | Note id, as shown by cvcue_api_schema |
+
+## Connections (hosted, signed-in users)
+
+### `cvcue_list_connections`
+
+List your saved CV-CUE connections (signed-in users only) and which one is in use. Use cvcue_use_connection to switch before working on another CV-CUE account.
+
+_No parameters._
+
+### `cvcue_use_connection`
+
+Make another saved connection the default. Takes effect from the NEXT tool call (the current call still used the previous connection).
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `name` | string | **required** | Connection name from cvcue_list_connections (case-insensitive) |

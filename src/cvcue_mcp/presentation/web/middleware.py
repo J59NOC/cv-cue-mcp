@@ -8,7 +8,8 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from ...application.hosted.caller import Caller, CallerResolver, reset_current_caller, set_current_caller
+from ...application.caller import Caller
+from ...application.hosted.caller import CallerResolver, reset_current_caller, set_current_caller
 from ...config.hosted import HostedSettings
 from ...domain.tenancy.credentials import CredentialError
 from .byok import byok_guard, parse_byok
@@ -46,24 +47,22 @@ class CredentialMiddleware:
         except CredentialError as exc:
             await JSONResponse({"error": str(exc)}, status_code=exc.status)(scope, receive, send)
             return
-        reset = set_current_caller(caller) if caller else None
+        reset = set_current_caller(caller)
         try:
             await self.app(scope, receive, send)       # SDK auth middleware 401s missing/invalid tokens
         finally:
-            if reset is not None:
-                reset_current_caller(reset)
-            if caller:
-                self.callers.release(caller)
+            reset_current_caller(reset)
+            self.callers.release(caller)
 
-    async def _resolve(self, token: str, headers: Headers) -> Caller | None:
+    async def _resolve(self, token: str, headers: Headers) -> Caller:
         if not token:
-            return None
+            return Caller()
         if is_byok_token(token):
             creds, writes = parse_byok(token, headers, self.settings)
             return await self.callers.for_raw_key(creds, writes=writes, guarded=byok_guard(headers))
         access = await self.oauth.load_access_token(token)
         if access is None or not access.subject:
-            return None
+            return Caller()
         return await self.callers.for_user(access.subject)
 
 

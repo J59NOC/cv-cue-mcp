@@ -20,6 +20,23 @@ GUARD_TTL = 600
 
 
 @dataclass(frozen=True)
+class WriteRequest:
+    """One change to the network: what the user approves is exactly what is sent."""
+
+    action: str       # what it does, e.g. "reboot_aps"
+    method: str
+    path: str
+    body: Any = None
+    query: dict[str, Any] | None = None
+    version: str | None = None
+
+    def preview(self) -> dict[str, Any]:
+        """The request as shown to the user; unused parts are left out."""
+        optional = {"query": self.query or None, "body": self.body, "version": self.version or None}
+        return {"method": self.method, "path": self.path, **{k: v for k, v in optional.items() if v is not None}}
+
+
+@dataclass(frozen=True)
 class WritePreview:
     action: str
     target: str
@@ -43,16 +60,17 @@ class WriteGuard:
     subject: str      # binds tokens to one caller + connection
     target: str       # shown in the preview, e.g. "connection 'HQ' (KEY-…1234)"
 
-    def check(self, action: str, request: dict[str, Any], confirm_token: str | None) -> None:
+    def check(self, request: WriteRequest, confirm_token: str | None) -> None:
         """Return if the write may go ahead; otherwise raise ConfirmationRequiredError."""
-        fp = self._fingerprint(action, request)
+        shown = request.preview()
+        fp = self._fingerprint(request.action, shown)
         now = int(time.time())
         if confirm_token:
             exp, _, mac = confirm_token.partition(".")
             if exp.isdigit() and int(exp) >= now and hmac.compare_digest(mac, self._sign(exp, fp)):
                 return
         exp = str(now + GUARD_TTL)
-        preview = WritePreview(action, self.target, request, f"{exp}.{self._sign(exp, fp)}")
+        preview = WritePreview(request.action, self.target, shown, f"{exp}.{self._sign(exp, fp)}")
         raise ConfirmationRequiredError(preview, token_rejected=bool(confirm_token))
 
     def _fingerprint(self, action: str, request: Any) -> str:

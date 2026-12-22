@@ -6,10 +6,10 @@ import asyncio
 import logging
 from typing import NamedTuple
 
-from ...domain.errors import DomainError
+from ...domain.errors import DomainError, NotFoundError
 from ...domain.tenancy.accounts import Connection, ConnectionRepository, UserRepository
 from ...domain.tenancy.credentials import check_base_url
-from ..ports import GatewayFactory, GatewayPool
+from .ports import GatewayFactory, GatewayPool
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class ConnectionService:
             result = CheckResult(ok=True, message=f"Connected as {role}, CV-CUE {ver}")
         except Exception as exc:
             log.debug("Connection test failed", exc_info=True)
-            result = CheckResult(ok=False, message=str(exc).split(":", 1)[-1].strip()[:200] or type(exc).__name__)
+            result = CheckResult(ok=False, message=str(exc)[:200] or type(exc).__name__)
         await asyncio.to_thread(self._connections.record_test, conn.user_id, conn.id,
                                 ok=result.ok, msg=result.message)
         return result
@@ -78,7 +78,7 @@ class ConnectionService:
         conns = await self.list(user_id)
         match = next((c for c in conns if c.name.lower() == name.strip().lower()), None)
         if match is None:
-            raise DomainError(f"No connection named '{name}'. Available: {[c.name for c in conns]}")
+            raise NotFoundError(f"No connection named '{name}'. Available: {[c.name for c in conns]}")
         await self.make_default(match)
         return match
 

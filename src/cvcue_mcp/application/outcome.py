@@ -1,4 +1,4 @@
-"""What a use case hands back when it has something to say besides the data."""
+"""What a use case returns when it has something to say besides the data. Otherwise it returns just the data."""
 
 from __future__ import annotations
 

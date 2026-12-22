@@ -1,4 +1,4 @@
-"""Events (alerts) and WIPS / rogue APs."""
+"""Events (alerts)."""
 
 from __future__ import annotations
 
@@ -6,9 +6,8 @@ from collections.abc import Callable
 
 from ..domain.network.events import NetworkEvent, event_rollup
 from ..domain.network.timestamps import TimeWindow
-from ..domain.network.wips import AP_GROUPS, ROGUE, DetectedAp, rogue_overview
-from .paging import fetch_all, fetch_page, pages
-from .ports import GatewayProvider
+from .caller import CurrentCaller
+from .paging import pages
 
 _EVENT_PAGE = 200
 _MAX_EVENTS = 1000
@@ -16,8 +15,8 @@ _MAX_SCANNED = 5000     # events read per call, whether or not they match
 
 
 class EventService:
-    def __init__(self, gateway: GatewayProvider) -> None:
-        self._gateway = gateway
+    def __init__(self, caller: CurrentCaller) -> None:
+        self._caller = caller
 
     async def _recent(self, location_id: int | None, hours: float, limit: int, *, mac: list[str] | None = None,
                       wanted: Callable[[NetworkEvent], bool] = lambda _: True) -> tuple[list[NetworkEvent], bool]:
@@ -28,7 +27,7 @@ class EventService:
         cutoff = TimeWindow.last_hours(hours).start_ms
         out: list[NetworkEvent] = []
         scanned = 0
-        async for batch, _ in pages(self._gateway(), "/events", {
+        async for batch, _ in pages(self._caller().gateway, "/events", {
             "locationid": location_id, "sortcolumn": "startTime", "sortascending": False, "macaddress": mac,
         }, _EVENT_PAGE):
             for event in map(NetworkEvent, batch):
@@ -56,32 +55,3 @@ class EventService:
     async def summary(self, location_id: int | None, hours: float) -> dict:
         events, truncated = await self._recent(location_id, hours, _MAX_SCANNED)
         return {"hours": hours, "total_events": len(events), "truncated": truncated, **event_rollup(events)}
-
-
-class WipsService:
-    PATH = "/aps"
-
-    def __init__(self, gateway: GatewayProvider) -> None:
-        self._gateway = gateway
-
-    @staticmethod
-    def _detected(location_id: int | None, group: str, *, active_only: bool = True) -> dict:
-        """Filter for APs the sensors detected, leaving out our own managed ones."""
-        return {"locationid": location_id, "group": [group], "managedap": False,
-                "activestatus": True if active_only else None}
-
-    async def list(self, group: str, *, location_id: int | None, active_only: bool, start: int,
-                   page_size: int) -> dict:
-        group = group.upper()
-        wanted = self._detected(location_id, group, active_only=active_only)
-        rows, total = await fetch_page(self._gateway(), self.PATH, wanted,
-                                       start, page_size)
-        return {"group": group, "total": total, "count": len(rows), "aps": [DetectedAp(r).summary() for r in rows]}
-
-    async def rogue_summary(self, location_id: int | None) -> dict:
-        gateway = self._gateway()
-        totals: dict[str, int] = {}
-        for group in AP_GROUPS:
-            _, totals[group] = await fetch_page(gateway, self.PATH, self._detected(location_id, group), 0, 1)
-        rogues, _ = await fetch_all(gateway, self.PATH, self._detected(location_id, ROGUE), max_items=2000)
-        return rogue_overview(totals, [DetectedAp(r) for r in rogues])
