@@ -195,7 +195,7 @@ pip install '.[http,dev]'
 pytest                                # offline tests; the CV-CUE API is mocked
 ruff check src tests
 python scripts/gen_tool_docs.py       # regenerate the docs' tool reference
-cd docs && npm install && npm run dev # docs site at localhost:4321/cv-cue-mcp/
+cd docs && npm install && npm run dev # docs site (Node 26+) at localhost:4321/cv-cue-mcp/
 ```
 
 On macOS, files under `~/Desktop` can get the `hidden` flag, which makes Python 3.12+ skip
