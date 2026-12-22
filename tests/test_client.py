@@ -181,3 +181,73 @@ async def test_session_expiring_during_retries_still_gets_its_retry(monkeypatch:
 
     async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
         assert await c.get("/x") == {"ok": True}
+
+
+def launchpad(statuses: dict[str, int], types: list[str], urls: list[str]) -> httpx.MockTransport:
+    """Launchpad answering each login type with the given status, listing urls[0]; CV-CUE at *.example.com."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host != "launchpad.wifi.arista.com":
+            if request.url.host.startswith("down"):
+                raise httpx.ConnectError("no route")
+            return httpx.Response(200, json={"host": request.url.host})
+        if request.method == "POST":
+            types.append(json.loads(request.content)["type"])
+            return httpx.Response(statuses.get(types[-1], 200), json={})
+        return httpx.Response(200, json={"data": {"customerServices": [
+            {"service": {"service_type_id": 2, "service_url": f"https://{urls[0]}"}}]}})
+    return httpx.MockTransport(handler)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 422])
+async def test_launchpad_login_falls_back_to_the_other_type_spelling(status: int) -> None:
+    types = []
+    transport = launchpad({"apiKeyCredentials": status}, types, ["a.example.com"])
+    async with CvcueClient(creds(base_url=""), transport=transport) as c:
+        assert await c.get("/x") == {"host": "a.example.com"}
+    assert types == ["apiKeyCredentials", "apikeycredentials"]
+
+
+async def test_launchpad_refusing_both_spellings_is_a_rejected_key() -> None:
+    types = []
+    transport = launchpad({"apiKeyCredentials": 401, "apikeycredentials": 400}, types, ["a.example.com"])
+    async with CvcueClient(creds(base_url=""), transport=transport) as c:
+        with pytest.raises(CvcueAuthError, match="HTTP 401, then 400"):
+            await c.get("/x")
+        assert c.auth_failed
+    assert len(types) == 2
+
+
+async def test_launchpad_outage_is_not_retried_with_the_other_spelling() -> None:
+    types = []
+    async with CvcueClient(creds(base_url=""),
+                           transport=launchpad({"apiKeyCredentials": 503}, types, ["a.example.com"])) as c:
+        with pytest.raises(httpx.HTTPStatusError):
+            await c.get("/x")
+        assert not c.auth_failed
+    assert types == ["apiKeyCredentials"]
+
+
+async def test_unreachable_discovered_server_is_looked_up_again() -> None:
+    urls = ["down.example.com"]
+    async with CvcueClient(creds(base_url=""), transport=launchpad({}, [], urls)) as c:
+        with pytest.raises(CvcueAuthError, match="Cannot reach"):
+            await c.get("/x")
+        assert not c.auth_failed
+        urls[0] = "b.example.com"
+        assert await c.get("/x") == {"host": "b.example.com"}
+
+
+@pytest.mark.parametrize(("status", "rejected"), [(503, False), (429, False), (401, True), (404, True)])
+async def test_only_a_refused_login_marks_the_credentials_as_failed(status: int, rejected: object) -> None:
+    logins = [200, status, 200]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/session") and request.method == "POST":
+            return httpx.Response(logins.pop(0), json={})
+        return httpx.Response(401 if len(logins) == 2 else 200, json={"ok": True})
+
+    async with CvcueClient(creds(), transport=httpx.MockTransport(handler)) as c:
+        with pytest.raises(CvcueAuthError):
+            await c.get("/x")                     # the session expired, and logging in again fails
+        assert c.auth_failed is rejected
+        assert await c.get("/x") == {"ok": True}

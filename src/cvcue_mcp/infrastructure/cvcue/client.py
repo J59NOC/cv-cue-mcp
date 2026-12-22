@@ -31,6 +31,9 @@ LAUNCHPAD_URL = "https://launchpad.wifi.arista.com/api/v2"
 _REQUEST_TIMEOUT = 60.0
 _MAX_RETRIES = 3
 _REJECTED = (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN)
+_BAD_LOGIN = (*_REJECTED, HTTPStatus.BAD_REQUEST, HTTPStatus.UNPROCESSABLE_ENTITY)
+# Arista's Launchpad examples use camelCase, but its CV-CUE ones lower case: try the second if the first is refused
+_LAUNCHPAD_TYPES = ("apiKeyCredentials", "apikeycredentials")
 _WIRELESS_MANAGER = 2     # Launchpad service_type_id of CV-CUE (3 = Guest Manager)
 _RETRY_BACKOFF = [1.0, 2.0, 4.0]
 _SESSION_TIMEOUT = 3600   # idle timeout requested at login (seconds)
@@ -38,6 +41,10 @@ _SESSION_TIMEOUT = 3600   # idle timeout requested at login (seconds)
 
 class CvcueAuthError(Exception):
     """Raised when CV-CUE rejects the credentials."""
+
+
+class CvcueUnavailableError(CvcueAuthError):
+    """Couldn't log in because CV-CUE is unreachable or failing: says nothing about the credentials."""
 
 
 class CvcueAPIError(Exception):
@@ -99,6 +106,8 @@ class CvcueClient:
         self._logged_in = False
         self._session_gen = 0          # bumps on every successful login
         self.session_info: Any = None
+        self._url_discovered = False
+        self._url_suspect = False    # look the discovered URL up again: the server may have moved
         self.auth_failed = False      # set when CV-CUE/Launchpad rejects the credentials
 
     @property
@@ -150,15 +159,20 @@ class CvcueClient:
     async def _discover_base_url(self) -> None:
         """Find the CV-CUE (Wireless Manager) server for this API key via Launchpad."""
         async with httpx.AsyncClient(timeout=30, transport=self._transport) as lp:
-            resp = await lp.post(
-                f"{LAUNCHPAD_URL}/session",
-                # Launchpad spells the type in camelCase, CV-CUE in lower case (per Arista's API examples)
-                json={**session_body(self._creds, 600), "type": "apiKeyCredentials"},
-                headers={"Accept": "application/json"},
-            )
-            if resp.status_code in _REJECTED:
-                raise CvcueAuthError(f"Launchpad rejected the API key (HTTP {resp.status_code})")
+            refused = []
+            for type_name in _LAUNCHPAD_TYPES:
+                resp = await lp.post(
+                    f"{LAUNCHPAD_URL}/session",
+                    json={**session_body(self._creds, 600), "type": type_name},
+                    headers={"Accept": "application/json"},
+                )
+                if resp.status_code not in _BAD_LOGIN:
+                    break
+                refused.append(resp.status_code)
+            else:
+                raise CvcueAuthError(f"Launchpad rejected the API key (HTTP {', then '.join(map(str, refused))})")
             resp.raise_for_status()
+            log.info("Launchpad accepted the login type %s", type_name)
             services = (await lp.get(f"{LAUNCHPAD_URL}/services")).raise_for_status().json()
             try:
                 await lp.delete(f"{LAUNCHPAD_URL}/session")
@@ -168,6 +182,7 @@ class CvcueClient:
         url, cid = _pick_service(entries, self._creds.cid)
         self._creds.cid = self._creds.cid or cid
         self._creds.base_url = f"{url}/wifi/api"
+        self._url_discovered, self._url_suspect = True, False
         log.info("Discovered CV-CUE base URL via Launchpad: %s", self._creds.base_url)
 
     def _cid_params(self) -> dict[str, str]:
@@ -188,12 +203,16 @@ class CvcueClient:
             http.cookies.clear()
             try:
                 await self._login_locked(http)
+            except CvcueUnavailableError:
+                self._logged_in = False
+                self._url_suspect = self._url_discovered
+                raise
             except CvcueAuthError:
                 self.auth_failed = True
                 raise
 
     async def _login_locked(self, http: httpx.AsyncClient) -> None:
-        if not self._creds.base_url:
+        if not self._creds.base_url or self._url_suspect:
             await self._discover_base_url()
         try:
             resp = await http.post(
@@ -202,7 +221,7 @@ class CvcueClient:
                 params=self._cid_params(),
             )
         except httpx.RequestError as exc:
-            raise CvcueAuthError(
+            raise CvcueUnavailableError(
                 f"Cannot reach CV-CUE at {self._creds.base_url}: {exc}. "
                 "Check CVCUE_BASE_URL (CV-CUE → System → Advanced Settings → Base URLs for APIs).",
             ) from exc
@@ -217,6 +236,8 @@ class CvcueClient:
                 "missing the API path. Copy it from CV-CUE → System → Advanced Settings → "
                 "Base URLs for APIs.",
             )
+        if resp.is_server_error or resp.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+            raise CvcueUnavailableError(f"Login failed (HTTP {resp.status_code}): {resp.text[:300]}")
         if not resp.is_success:
             raise CvcueAuthError(f"Login failed (HTTP {resp.status_code}): {resp.text[:300]}")
         try:
