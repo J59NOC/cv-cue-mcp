@@ -82,6 +82,14 @@ def test_flatten_tree() -> None:
     assert rows[7]["parentId"] == 5
 
 
+async def test_write_preview_names_the_local_user() -> None:
+    credentials = CvcueCredentials(BASE, username="admin", password="pw")
+    mcp = create_server(ServerConfig(credentials, enable_writes=True, write_guard=True),
+                        partial(CvcueClient, transport=httpx.MockTransport(handler)))
+    d = await call(mcp, "cvcue_reboot_aps", {"mac_addresses": ["00:11:74:00:00:01"], "confirm": True})
+    assert d["data"]["target"] == f"CV-CUE {BASE} as admin"
+
+
 def test_shared_helpers() -> None:
     assert MacAddress.normalize("0011.7400.00aa") == "00:11:74:00:00:AA"
     assert paging.rows_of({"clientEvents": [1, 2]}) == [1, 2]

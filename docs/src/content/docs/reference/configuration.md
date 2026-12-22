@@ -52,7 +52,7 @@ For running on your own machine with your own key. See [Run it locally](/cv-cue-
 | `CVCUE_WRITE_GUARD` | `true` to preview every write and require a confirmation token |
 | `CVCUE_NOTES_PATH` | Where endpoint notes are kept (default `~/.cvcue-mcp/notes.json`) |
 | `CVCUE_VERIFY_SSL` | `false` for on-prem servers with self-signed certificates |
-| `CVCUE_ENV_FILE` | `.env` file to load |
+| `CVCUE_ENV_FILE` | `.env` file to load. Defaults to `./.env`, then the one in the source checkout |
 | `CVCUE_CREDENTIALS_FILE` | INI file with a `[cvcue]` section (default `~/.cvcue/credentials`) |
 | `CVCUE_OPENAPI_SPEC` | Use a different OpenAPI spec than the bundled one |
 

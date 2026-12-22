@@ -89,7 +89,7 @@ cp .env.example .env                  # then fill in your values
 | `CVCUE_ENABLE_WRITES` | `true` allows mutating calls. Default `false`. |
 | `CVCUE_REDACT_SECRETS` | `false` shows secrets in tool output. Default `true`. |
 | `CVCUE_VERIFY_SSL` | `false` for on-prem servers with self-signed certificates |
-| `CVCUE_ENV_FILE` | Path to the `.env` file to load. Defaults to `./.env`, then the project root. |
+| `CVCUE_ENV_FILE` | Path to the `.env` file to load. Defaults to `./.env`, then the one in the source checkout (also when installed in a virtual environment inside it). |
 | `CVCUE_CREDENTIALS_FILE` | INI file with a `[cvcue]` section (default `~/.cvcue/credentials`) |
 | `CVCUE_OPENAPI_SPEC` | Use a different OpenAPI spec instead of the bundled one |
 

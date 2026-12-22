@@ -75,6 +75,9 @@ Also new:
   nothing was.
 - Local HTTP: closing one MCP session no longer breaks the others, and `--host 0.0.0.0` accepts
   requests from other machines.
+- Local: `--host` and `--port` also work with `MCP_TRANSPORT=http`, the project's `.env` is found when the
+  server is installed in a virtual environment inside the project, and a key ID left without its value
+  no longer gets in the way of a username and password.
 - `.env` files with non-ASCII text load on Windows.
 - Hosted: an authorization code or refresh token works once even if two requests use it at the same
   moment, and forms are refused when the browser session has no form token yet.

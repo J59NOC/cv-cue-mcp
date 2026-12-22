@@ -57,6 +57,27 @@ def test_dotenv_file(tmp_path: Path) -> None:
     assert cfg.enable_writes is True
 
 
+def test_project_root_is_found_from_source_and_from_a_virtualenv(tmp_path: Path) -> None:
+    project = tmp_path / "project"
+    (project / "src" / "cvcue_mcp" / "config").mkdir(parents=True)
+    source = project / "src" / "cvcue_mcp" / "config" / "local.py"
+    venv = project / ".venv"
+    installed = venv / "lib" / "site-packages" / "cvcue_mcp" / "config" / "local.py"
+    elsewhere = tmp_path / "tools" / "venv"
+    assert config.find_project_root(source, elsewhere) == project
+    assert config.find_project_root(installed, venv) == project
+    assert config.find_project_root(installed, elsewhere) is None
+
+
+def test_a_key_id_without_its_value_does_not_hide_the_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in (("KEY_ID", "KEY-1"), ("USERNAME", "admin"), ("PASSWORD", "pw"), ("BASE_URL", "https://h/api")):
+        monkeypatch.setenv(f"CVCUE_{name}", value)
+    c = config.load_config().credentials
+    assert c.login_name == "admin"
+    assert session_body(c) == {
+        "type": "usernamepasswordcredentials", "username": "admin", "password": "pw", "timeout": 3600}
+
+
 def test_env_beats_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / ".env").write_text("CVCUE_KEY_ID=from-file\nCVCUE_KEY_VALUE=v\n")
     monkeypatch.setenv("CVCUE_KEY_ID", "from-env")

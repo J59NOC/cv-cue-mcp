@@ -59,7 +59,7 @@ def _write_guard(cfg: ServerConfig) -> WriteGuard | None:
     if not cfg.write_guard:
         return None
     creds = cfg.credentials
-    return WriteGuard(secrets.token_bytes(32), "local", f"CV-CUE {creds.base_url or '(auto)'} as {creds.key_id}")
+    return WriteGuard(secrets.token_bytes(32), "local", f"CV-CUE {creds.base_url or '(auto)'} as {creds.login_name}")
 
 
 def create_server(cfg: ServerConfig, new_client: Callable[[CvcueCredentials], CvcueClient] = CvcueClient) -> FastMCP:

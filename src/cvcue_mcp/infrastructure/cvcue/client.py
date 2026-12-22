@@ -46,7 +46,7 @@ _MAYBE_DONE = " It may still have been carried out: check before trying again."
 
 def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> dict[str, Any]:
     """Request body for POST /session."""
-    if creds.key_id:
+    if creds.uses_api_key:
         return {
             "type": creds.auth_type,
             "keyId": creds.key_id,

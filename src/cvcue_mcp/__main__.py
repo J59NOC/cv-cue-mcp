@@ -45,7 +45,7 @@ def _parse_args() -> argparse.Namespace:
         help="Run as a public multi-tenant HTTP server: callers bring their own CV-CUE API key",
     )
     parser.add_argument("--host", default=None, help="HTTP bind host (default: 127.0.0.1, hosted: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=None, help="HTTP bind port (default: 8000, or $PORT)")
+    parser.add_argument("--port", type=int, default=None, help="HTTP bind port (default: 8000, hosted: $PORT or 8080)")
     parser.add_argument(
         "--log-level",
         default=None,
@@ -106,7 +106,7 @@ def main() -> None:
         stream=sys.stderr,
     )
 
-    if args.http:
+    if args.http or cfg.transport == "http":
         cfg = replace(cfg, transport="http", http_host=args.host or cfg.http_host,
                       http_port=args.port or cfg.http_port)
 
