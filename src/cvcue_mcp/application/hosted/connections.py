@@ -13,6 +13,8 @@ from .ports import GatewayFactory, GatewayPool
 
 log = logging.getLogger(__name__)
 
+_MAX_NAME = 60
+
 
 class CheckResult(NamedTuple):
     ok: bool
@@ -42,11 +44,14 @@ class ConnectionService:
     async def add(self, user_id: str, *, name: str, key_id: str, key_value: str, base_url: str, cid: str,
                   allow_writes: bool, write_guard: bool) -> CheckResult:
         """Save a connection and try it. It stays saved if the test fails."""
+        name = name[:_MAX_NAME].strip()
         if not (name and key_id and key_value):
             raise DomainError("Name, key ID and key value are required.")
+        if any(c.name.lower() == name.lower() for c in await self.list(user_id)):
+            raise DomainError(f"You already have a connection named '{name}'. Choose another name.")
         if base_url:
             base_url = check_base_url(base_url, self._allowed_host_suffixes, label="Base URL")
-        conn = await asyncio.to_thread(self._connections.add, user_id, name=name[:60], key_id=key_id,
+        conn = await asyncio.to_thread(self._connections.add, user_id, name=name, key_id=key_id,
                                        key_value=key_value, base_url=base_url, cid=cid,
                                        allow_writes=self._allow_writes and allow_writes)
         if self._allow_writes and not write_guard:
@@ -76,11 +81,17 @@ class ConnectionService:
     async def use(self, user_id: str, name: str) -> Connection:
         """Make the connection with this name (case-insensitive) the default."""
         conns = await self.list(user_id)
-        match = next((c for c in conns if c.name.lower() == name.strip().lower()), None)
-        if match is None:
+        wanted = name.strip()
+        matches = [c for c in conns if c.name.lower() == wanted.lower()]
+        if len(matches) > 1:        # saved before names had to be unique
+            matches = [c for c in matches if c.name == wanted] or matches
+        if not matches:
             raise NotFoundError(f"No connection named '{name}'. Available: {[c.name for c in conns]}")
-        await self.make_default(match)
-        return match
+        if len(matches) > 1:
+            raise DomainError(f"{len(matches)} connections are named '{wanted}' (keys "
+                              f"{', '.join(c.key_id_masked for c in matches)}). Choose the default on the dashboard.")
+        await self.make_default(matches[0])
+        return matches[0]
 
     async def set_writes(self, conn: Connection, *, allow: bool) -> None:
         await asyncio.to_thread(self._connections.set_writes, conn.user_id, conn.id, allow=allow)

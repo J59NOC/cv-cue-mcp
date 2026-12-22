@@ -175,6 +175,8 @@ def test_byok_parsing() -> None:
 @pytest.mark.parametrize("url", [
     "http://x.wifi.arista.com/wifi/api", "https://evil.example.com/wifi/api", "https://wifi.arista.com.evil.io/x",
     "https://a.wifi.arista.com:8443/x", "https://u:p@a.wifi.arista.com/x",
+    "https://a.wifi.arista.com:abc/x", "https://[a.wifi.arista.com/x",
+    "https://a.wifi.arista.com/wifi/api?CID=1", "https://a.wifi.arista.com/wifi/api#x",
 ])
 def test_base_url_allowlist(url: str) -> None:
     with pytest.raises(CredentialError):
@@ -311,6 +313,50 @@ async def test_oauth_user_without_connection_gets_clear_error() -> None:
         d = await h.call("cvcue_list_locations", auth=tok["access_token"])
         assert d["error"]["code"] == "not_connected"
         assert "/dashboard" in d["message"]
+
+
+async def test_an_invalid_base_url_is_explained() -> None:
+    bad = "https://a.wifi.arista.com:abc"
+    async with Hosted(settings()) as h:
+        r = await h.http.post("/mcp", json={}, headers={
+            **MCP_HEADERS, "Authorization": "Bearer K:v", "X-CVCUE-Base-URL": bad})
+        assert r.status_code == 400
+        assert "not a valid URL" in r.json()["error"]
+        await h.dev_login()
+        page = (await h.http.get("/dashboard")).text
+        r = await h.http.post("/connections", data={
+            "csrf": h.csrf(page), "name": "HQ", "key_id": "K", "key_value": "v", "base_url": bad})
+        assert r.status_code == 303
+        assert "Base URL is not a valid URL" in (await h.http.get("/dashboard")).text
+
+
+async def test_connection_names_are_unique_per_user() -> None:
+    async with Hosted(settings()) as h:
+        await h.dev_login()
+        await h.add_connection("HQ", "K1")
+        await h.add_connection(" hq ", "K2")
+        assert "already have a connection named" in (await h.http.get("/dashboard")).text
+        assert [r["key_id"] for r in h.app.state.db.query("SELECT key_id FROM connections")] == ["K1"]
+        await h.dev_login("grace@example.com")
+        await h.add_connection("HQ", "K3")            # another user's names don't matter
+        assert len(h.app.state.db.query("SELECT 1 FROM connections")) == 2
+
+
+async def test_switching_between_connections_saved_with_the_same_name() -> None:
+    async with Hosted(settings()) as h:
+        await h.dev_login()
+        await h.add_connection("HQ", "K1")
+        token = (await h.oauth())["access_token"]
+        user_id = h.app.state.db.query("SELECT id FROM users")[0]["id"]
+        for name, key in (("hq", "K2"), ("Lab", "K3"), ("Lab", "K4")):
+            h.app.state.connections.add(user_id, name=name, key_id=key, key_value="v")
+        d = await h.call("cvcue_use_connection", {"name": "hq"}, auth=token)
+        assert d["data"] == {"default": "hq"}         # the exact spelling decides
+        assert h.app.state.connections.default(user_id).key_id == "K2"
+        d = await h.call("cvcue_use_connection", {"name": "lab"}, auth=token)
+        assert d["status"] == "error"
+        assert "K3, K4" in d["message"]
+        assert h.app.state.connections.default(user_id).key_id == "K2"
 
 
 async def test_users_are_isolated() -> None:
