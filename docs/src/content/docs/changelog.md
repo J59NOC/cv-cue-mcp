@@ -50,6 +50,9 @@ Also new:
   webhook authorization headers used to come back in clear text.
 - `cvcue_api_execute` refuses a query string inside `path`. It used to be dropped silently, so the
   call sent could differ from the one previewed. Use `query_params`.
+- Only reads are sent again after a lost answer or a server error. A repeated `PATCH` could apply twice,
+  and a repeated `DELETE` reported "not found" for something it had just deleted. The error now says
+  that the change may have been carried out.
 - `cvcue_query_events` applies `severity` and `text` to the whole time window, not just the newest
   events, and returns `truncated` when more events may match.
 - Lists that span several pages are read to the end even if CV-CUE returns smaller pages than

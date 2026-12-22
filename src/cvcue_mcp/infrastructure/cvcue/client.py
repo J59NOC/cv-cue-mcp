@@ -6,7 +6,7 @@ cookie that must accompany every later request. This client:
   - Logs in lazily on first use (so the MCP server starts even if CV-CUE is unreachable)
   - Keeps the session cookie in the httpx cookie jar
   - Re-authenticates once on HTTP 401 (session expired / idle timeout)
-  - Retries 429 / 5xx / network errors with backoff
+  - Retries 429 / 5xx / network errors with backoff; a write only when it certainly wasn't carried out
   - Sends the optional `Version` header (module API version) when asked
   - Adds the CID query parameter for multi-customer API keys
   - Discovers the CV-CUE server URL from Launchpad when CVCUE_BASE_URL is unset (API keys)
@@ -40,6 +40,7 @@ _RETRY_BACKOFF = [1.0, 2.0, 4.0]
 _BINARY_TYPES = ("application/zip", "application/octet-stream", "application/pdf", "image/")
 _SESSION_TIMEOUT = 3600   # idle timeout requested at login (seconds)
 _MAX_ERROR_BODY = 4000    # characters of an error response passed on
+_MAYBE_DONE = " It may still have been carried out: check before trying again."
 
 
 def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> dict[str, Any]:
@@ -253,16 +254,16 @@ class CvcueClient:
         json: Any = None,
         version: str | int | None = None,
     ) -> Any:
-        """Authenticated request with re-login on 401 and retry on 429/5xx."""
+        """Authenticated request with re-login on 401 and, where it is safe, retry on 429/5xx."""
         http = self._started()
         await self.login()            # may discover the customer ID used below
 
         query = {**self._cid_params(), **_clean_params(params)}
         headers = {"Version": str(version)} if version not in (None, "") else {}
         relogged = False
-        # POST is not idempotent (reboot, create...): only retry it when the request
-        # provably never reached CV-CUE (connect failure) or was rate-limited (429).
-        idempotent = method.upper() != "POST"
+        # Only retry a write when it provably never reached CV-CUE (connect failure) or was rate-limited
+        # (429). Even a DELETE isn't safe to repeat: the second one answers 404, as if nothing was deleted.
+        read = method.upper() == "GET"
 
         attempt = 0
         while True:
@@ -273,11 +274,10 @@ class CvcueClient:
             except httpx.RequestError as exc:
                 log.warning("Request error (attempt %d): %s", attempt + 1, exc)
                 unsent = isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
-                if not (may_retry and (idempotent or unsent)):
+                if not (may_retry and (read or unsent)):
                     raise GatewayUnavailableError(
                         f"{method} {path} got no answer from CV-CUE ({type(exc).__name__}: {exc})."
-                        + ("" if unsent or method.upper() == "GET" else
-                           " It may still have been carried out: check before trying again."),
+                        + ("" if unsent or read else _MAYBE_DONE),
                     ) from exc
                 await asyncio.sleep(_RETRY_BACKOFF[attempt])
                 attempt += 1
@@ -295,7 +295,7 @@ class CvcueClient:
                     "HTTP %d on %s %s (attempt %d/%d)",
                     resp.status_code, method, path, attempt + 1, _MAX_RETRIES,
                 )
-                if may_retry and (idempotent or limited):
+                if may_retry and (read or limited):
                     await asyncio.sleep(_RETRY_BACKOFF[attempt])
                     attempt += 1
                     continue
@@ -308,7 +308,9 @@ class CvcueClient:
 def _decode(resp: httpx.Response, method: str, path: str) -> Any:
     """The JSON (or text) body, or GatewayError for a failed request."""
     if not resp.is_success:
-        raise GatewayError(f"CV-CUE answered {method} {path} with HTTP {resp.status_code}",
+        maybe_done = resp.is_server_error and method.upper() != "GET"
+        raise GatewayError(f"CV-CUE answered {method} {path} with HTTP {resp.status_code}."
+                           + (_MAYBE_DONE if maybe_done else ""),
                            status=resp.status_code, details=_error_body(resp))
     if resp.headers.get("Deprecated", "").lower() == "yes":
         log.info("CV-CUE marked %s %s as deprecated", method, path)
