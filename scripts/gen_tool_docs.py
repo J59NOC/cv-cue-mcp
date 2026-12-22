@@ -103,7 +103,7 @@ def main() -> None:
     if missing or extra:
         raise SystemExit(f"Update GROUPS: missing={missing} unlisted={extra}")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(render(tools))
+    OUT.write_text(render(tools), encoding="utf-8", newline="\n")
     print(f"Wrote {OUT.relative_to(ROOT)} ({len(tools)} tools)")
 
 

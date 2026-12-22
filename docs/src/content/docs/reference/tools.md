@@ -231,7 +231,7 @@ Delete an SSID profile. Fails if the profile is still referenced by a device tem
 
 ### `cvcue_query_events`
 
-Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest first, with severity, category, type, summary and timestamps.
+Recent CV-CUE events/alerts (WIPS, performance, connectivity, system), newest first, with severity, category, type, summary and timestamps. truncated=true means the search stopped at `limit` or after 5000 events, so older events in the window may match too: narrow the window or location.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|

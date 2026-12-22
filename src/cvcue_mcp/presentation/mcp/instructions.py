@@ -18,7 +18,7 @@ the location hierarchy (folders → floors) scopes almost everything via locatio
     cvcue_troubleshoot_client — troubleshooting
   • cvcue_list_switches / cvcue_list_wired_clients — wired side
 
-## Full REST API access (613 operations, 24 modules)
+## Full REST API access (602 operations, 24 modules)
 For anything else (device templates, policies, RF/radio settings, reports, packet
 captures, client connectivity tests, users, checkpoints, ...):
   1. cvcue_api_modules  → browse modules
