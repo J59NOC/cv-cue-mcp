@@ -25,6 +25,8 @@ def register(tool: ToolRegistrar, events: EventService, wips: WipsService) -> No
         """
         Recent CV-CUE events/alerts (WIPS, performance, connectivity, system),
         newest first, with severity, category, type, summary and timestamps.
+        truncated=true means the search stopped at `limit` or after 5000 events, so
+        older events in the window may match too: narrow the window or location.
         """
         return ok(await events.query(
             location_id=location_id, hours=hours, severity=severity, text=text, mac_address=mac_address,

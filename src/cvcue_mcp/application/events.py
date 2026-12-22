@@ -2,63 +2,60 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from ..domain.network.events import NetworkEvent, event_rollup
 from ..domain.network.timestamps import TimeWindow
 from ..domain.network.wips import AP_GROUPS, ROGUE, DetectedAp, rogue_overview
-from .paging import fetch_all, fetch_page, page_params, rows_of
+from .paging import fetch_all, fetch_page, pages
 from .ports import GatewayProvider
 
 _EVENT_PAGE = 200
 _MAX_EVENTS = 1000
-_SUMMARY_EVENTS = 5000
+_MAX_SCANNED = 5000     # events read per call, whether or not they match
 
 
 class EventService:
     def __init__(self, gateway: GatewayProvider) -> None:
         self._gateway = gateway
 
-    async def _recent(self, location_id: int | None, hours: float, limit: int,
-                      mac: list[str] | None = None) -> list[NetworkEvent]:
-        """Newest-first events within the last `hours`, up to `limit`."""
-        gateway = self._gateway()
+    async def _recent(self, location_id: int | None, hours: float, limit: int, *, mac: list[str] | None = None,
+                      wanted: Callable[[NetworkEvent], bool] = lambda _: True) -> tuple[list[NetworkEvent], bool]:
+        """
+        Newest-first events of the last `hours` that are `wanted`, up to `limit`, and whether the search
+        stopped before the end of the window (more events may match).
+        """
         cutoff = TimeWindow.last_hours(hours).start_ms
         out: list[NetworkEvent] = []
-        start = 0
-        while len(out) < limit:
-            batch = rows_of(await gateway.get("/events", params={
-                **page_params(start, _EVENT_PAGE, total=False), "locationid": location_id,
-                "sortcolumn": "startTime", "sortascending": False, "macaddress": mac,
-            }))
+        scanned = 0
+        async for batch, _ in pages(self._gateway(), "/events", {
+            "locationid": location_id, "sortcolumn": "startTime", "sortascending": False, "macaddress": mac,
+        }, _EVENT_PAGE):
             for event in map(NetworkEvent, batch):
                 if event.started_before(cutoff):
-                    return out
-                out.append(event)
-            if len(batch) < _EVENT_PAGE:
-                break
-            start += len(batch)
-        return out[:limit]
+                    return out, False
+                if len(out) >= limit or scanned >= _MAX_SCANNED:
+                    return out, True
+                scanned += 1
+                if wanted(event):
+                    out.append(event)
+        return out, False
 
     async def query(self, *, location_id: int | None, hours: float, severity: list[str] | None, text: str | None,
                     mac_address: list[str] | None, limit: int) -> dict:
-        limit = min(limit, _MAX_EVENTS)
-        # severity and text are filtered here, so read more than we return
-        events = await self._recent(location_id, hours, limit * 3, mac_address)
-        if severity:
-            wanted = {s.upper() for s in severity}
-            events = [e for e in events if e.severity in wanted]
-        if text:
-            events = [e for e in events if e.mentions(text)]
-        events = events[:limit]
-        return {"hours": hours, "count": len(events), "events": [e.summary() for e in events]}
+        severities = {s.upper() for s in severity or []}
+
+        def wanted(event: NetworkEvent) -> bool:
+            return (not severities or event.severity in severities) and (not text or event.mentions(text))
+
+        events, truncated = await self._recent(location_id, hours, max(1, min(limit, _MAX_EVENTS)),
+                                               mac=mac_address, wanted=wanted)
+        return {"hours": hours, "count": len(events), "truncated": truncated,
+                "events": [e.summary() for e in events]}
 
     async def summary(self, location_id: int | None, hours: float) -> dict:
-        events = await self._recent(location_id, hours, _SUMMARY_EVENTS)
-        return {
-            "hours": hours,
-            "total_events": len(events),
-            "truncated": len(events) >= _SUMMARY_EVENTS,
-            **event_rollup(events),
-        }
+        events, truncated = await self._recent(location_id, hours, _MAX_SCANNED)
+        return {"hours": hours, "total_events": len(events), "truncated": truncated, **event_rollup(events)}
 
 
 class WipsService:

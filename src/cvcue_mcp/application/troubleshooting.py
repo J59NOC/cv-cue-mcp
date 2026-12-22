@@ -84,11 +84,12 @@ class TroubleshootingService:
             })),
             _section(gateway.get(f"/troubleshooting/inferences/clients/{mac}")),
         )
-        rows = rows_of(record) if not (isinstance(record, dict) and "error" in record) else []
+        lookup_failed = isinstance(record, dict) and "error" in record
+        rows = [] if lookup_failed else rows_of(record)
         no_history = (isinstance(history, list) and not history) or (
             isinstance(history, dict) and "CLIENT_RECORD_NOT_FOUND" in str(history.get("error", ""))
         )
-        if not rows and no_history:
+        if not rows and not lookup_failed and no_history:
             raise DomainError(f"Client {mac} not found in CV-CUE (no client record and no association history)")
         return {
             "mac": mac,
