@@ -49,9 +49,14 @@ def _csrf(request: Request) -> str:
     return tok
 
 
+def _same(given: str, expected: str | None) -> bool:
+    """Compare a token in constant time. False when none was issued."""
+    return bool(expected) and secrets.compare_digest(given.encode(), expected.encode())
+
+
 async def _check_csrf(request: Request) -> dict:
     form = dict(await request.form())
-    if not secrets.compare_digest(str(form.get("csrf", "")), request.session.get("csrf", "") or "-"):
+    if not _same(str(form.get("csrf", "")), request.session.get("csrf")):
         raise PermissionError("Your session expired. Reload the page and try again.")
     return form
 
@@ -134,7 +139,7 @@ class WebRoutes:
     async def google_callback(self, request: Request) -> Response:
         p = request.query_params
         st = request.session.pop("g_state", None)
-        if not st or not secrets.compare_digest(p.get("state", ""), st):
+        if not _same(p.get("state", ""), st):
             return RedirectResponse("/?error=Sign-in+expired%2C+please+try+again", 303)
         if p.get("error") or not p.get("code"):
             return RedirectResponse("/?error=Google+sign-in+was+cancelled", 303)
