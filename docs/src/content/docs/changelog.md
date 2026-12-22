@@ -63,6 +63,9 @@ Also new:
   that can't be decrypted no longer stops the server from starting.
 - Local HTTP: closing one MCP session no longer breaks the others, and `--host 0.0.0.0` accepts
   requests from other machines.
+- Local: `--host` and `--port` also work with `MCP_TRANSPORT=http`, the project's `.env` is found when the
+  server is installed in a virtual environment inside the project, and a key ID left without its value
+  no longer gets in the way of a username and password.
 - `.env` files with non-ASCII text load on Windows.
 - If Launchpad refuses the documented spelling of the login type, the previous one is tried once.
 - A CV-CUE outage during login is no longer treated as a rejected key, so the next call logs in again

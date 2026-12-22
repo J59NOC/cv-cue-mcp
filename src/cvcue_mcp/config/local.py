@@ -16,6 +16,7 @@ from __future__ import annotations
 import configparser
 import logging
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,8 +26,14 @@ from .tools import ToolSettings
 
 log = logging.getLogger(__name__)
 
+
+def find_project_root(module: Path, prefix: Path) -> Path | None:
+    """The source checkout: the one this module is in or, once installed, the one its virtualenv is in."""
+    return next((d for d in (module.parents[3], prefix.parent) if (d / "src" / "cvcue_mcp").is_dir()), None)
+
+
 _SECRETS_DIR = Path("/run/secrets")
-_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+_PROJECT_ROOT = find_project_root(Path(__file__).resolve(), Path(sys.prefix))
 _DEFAULT_INI = Path.home() / ".cvcue" / "credentials"
 
 _FIELDS = ("base_url", "key_id", "key_value", "username", "password", "cid", "verify_ssl")
@@ -56,7 +63,7 @@ def load_dotenv(paths: list[Path] | None = None) -> None:
     """
     candidates = paths or [
         Path(p).expanduser() for p in [os.environ.get("CVCUE_ENV_FILE", "")] if p
-    ] + [Path.cwd() / ".env", _PROJECT_ROOT / ".env"]
+    ] + [folder / ".env" for folder in (Path.cwd(), _PROJECT_ROOT) if folder]
     for path in candidates:
         if not path.is_file():
             continue

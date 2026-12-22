@@ -43,11 +43,20 @@ class CvcueCredentials:
         object.__setattr__(self, "base_url", self.base_url.strip().rstrip("/"))
 
     @property
+    def uses_api_key(self) -> bool:
+        """A key ID without its value doesn't count: the username and password may be complete."""
+        return bool(self.key_id and self.key_value)
+
+    @property
     def auth_type(self) -> str:
-        return "apikeycredentials" if self.key_id else "usernamepasswordcredentials"
+        return "apikeycredentials" if self.uses_api_key else "usernamepasswordcredentials"
+
+    @property
+    def login_name(self) -> str:
+        return self.key_id if self.uses_api_key else self.username
 
     def is_complete(self) -> bool:
-        if self.key_id and self.key_value:
+        if self.uses_api_key:
             return True          # base_url may be auto-discovered via Launchpad
         return bool(self.base_url and self.username and self.password)
 

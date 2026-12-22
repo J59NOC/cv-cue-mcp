@@ -44,7 +44,7 @@ _MAX_ERROR_BODY = 4000    # characters of an error response passed on
 
 def session_body(creds: CvcueCredentials, timeout: int = _SESSION_TIMEOUT) -> dict[str, Any]:
     """Request body for POST /session."""
-    if creds.key_id:
+    if creds.uses_api_key:
         return {
             "type": creds.auth_type,
             "keyId": creds.key_id,
