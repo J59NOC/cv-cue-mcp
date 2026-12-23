@@ -3,6 +3,7 @@ import sys
 from unittest.mock import Mock
 
 import pytest
+import uvicorn
 
 from cvcue_mcp.__main__ import _StripQuery, main
 from cvcue_mcp.bootstrap import local
@@ -27,8 +28,11 @@ def test_host_and_port_apply_however_http_was_chosen(
         monkeypatch.setenv(name, value)
     create = Mock()
     monkeypatch.setattr(local, "create_server", create)
+    run = Mock()
+    monkeypatch.setattr(uvicorn, "run", run)
     monkeypatch.setattr(sys, "argv", ["cv-cue-mcp", *options, "--host", "10.0.0.5", "--port", "9999"])
     main()
     cfg = create.call_args.args[0]
     assert (cfg.transport, cfg.http_host, cfg.http_port) == ("http", "10.0.0.5", 9999)
-    create.return_value.run.assert_called_once_with(transport="streamable-http")
+    run.assert_called_once()
+    assert (run.call_args.kwargs["host"], run.call_args.kwargs["port"]) == ("10.0.0.5", 9999)

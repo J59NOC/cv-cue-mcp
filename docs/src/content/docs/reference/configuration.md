@@ -51,6 +51,8 @@ For running on your own machine with your own key. See [Run it locally](/cv-cue-
 | `CVCUE_ENABLE_WRITES` | `true` to allow writes |
 | `CVCUE_WRITE_GUARD` | `true` to preview every write and require a confirmation token |
 | `CVCUE_NOTES_PATH` | Where endpoint notes are kept (default `~/.cvcue-mcp/notes.json`) |
+| `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | Where `--http` listens (default `127.0.0.1`, `8000`) |
+| `MCP_AUTH_TOKEN` | With `--http`: require `Authorization: Bearer <token>`. Unset means no authentication |
 | `CVCUE_VERIFY_SSL` | `false` for on-prem servers with self-signed certificates |
 | `CVCUE_ENV_FILE` | `.env` file to load. Defaults to `./.env`, then the one in the source checkout |
 | `CVCUE_CREDENTIALS_FILE` | INI file with a `[cvcue]` section (default `~/.cvcue/credentials`) |

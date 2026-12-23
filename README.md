@@ -118,11 +118,12 @@ claude mcp add arista-cv-cue -e CVCUE_ENV_FILE=/path/to/cv-cue-mcp/.env -- /path
 ### Local HTTP mode
 
 ```bash
-cv-cue-mcp --http --port 8000     # streamable HTTP at /mcp, using YOUR credentials, no auth
+cv-cue-mcp --http --port 8000     # streamable HTTP at /mcp, using YOUR credentials
 ```
 
-This mode has no authentication — keep it on `127.0.0.1` or a private network. To expose a
-server publicly, use `--hosted`.
+By default this mode has no authentication — keep it on `127.0.0.1`. Behind an MCP gateway on a
+private network, set `MCP_AUTH_TOKEN` and have the gateway send `Authorization: Bearer <token>`.
+Everyone with the token shares your credentials. To expose a server publicly, use `--hosted`.
 
 ---
 

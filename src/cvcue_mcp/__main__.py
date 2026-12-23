@@ -23,6 +23,7 @@ Environment variables:
   CVCUE_CREDENTIALS_FILE INI file with a [cvcue] section (default: ~/.cvcue/credentials)
   CVCUE_OPENAPI_SPEC     Override the bundled OpenAPI spec path
   CVCUE_ENABLE_WRITES    true/false — allow mutating API calls (default: false)
+  MCP_AUTH_TOKEN         With --http: require "Authorization: Bearer <token>" (default: no authentication)
   LOG_LEVEL              DEBUG / INFO / WARNING (default: INFO)
 """
 
@@ -33,7 +34,6 @@ import logging
 import os
 import sys
 from dataclasses import replace
-from importlib.util import find_spec
 
 
 def _parse_args() -> argparse.Namespace:
@@ -110,15 +110,17 @@ def main() -> None:
         cfg = replace(cfg, transport="http", http_host=args.host or cfg.http_host,
                       http_port=args.port or cfg.http_port)
 
-    from .bootstrap.local import create_server
+    from .bootstrap.local import create_server, http_app
 
     mcp = create_server(cfg)
 
     if cfg.transport == "http":
-        if find_spec("uvicorn") is None:
+        try:
+            import uvicorn
+        except ImportError:
             sys.exit("ERROR: uvicorn is required for HTTP mode.\n"
                      "Install it with: pip install 'cv-cue-mcp[http]'")
-        mcp.run(transport="streamable-http")
+        uvicorn.run(http_app(mcp, cfg.http_auth_token), host=cfg.http_host, port=cfg.http_port, log_level="info")
     else:
         mcp.run(transport="stdio")
 
