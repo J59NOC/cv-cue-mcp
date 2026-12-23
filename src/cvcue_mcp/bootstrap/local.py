@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 
 from mcp.server.fastmcp import FastMCP
+from starlette.types import ASGIApp
 
 from ..application.caller import Caller
 from ..config.local import ServerConfig
@@ -22,6 +23,7 @@ from ..infrastructure.persistence.file_notes import FileNotes
 from ..infrastructure.spec_loader import load_catalog
 from ..presentation.mcp.registry import build_toolbox
 from ..presentation.mcp.server import create_mcp
+from ..presentation.web.bearer import SharedTokenAuth
 
 log = logging.getLogger(__name__)
 
@@ -81,3 +83,9 @@ def create_server(cfg: ServerConfig, new_client: Callable[[CvcueCredentials], Cv
     log.info("Server ready — transport: %s, writes %s, write guard %s", cfg.transport,
              "ENABLED" if cfg.enable_writes else "disabled", "on" if guard else "off")
     return mcp
+
+
+def http_app(mcp: FastMCP, auth_token: str) -> ASGIApp:
+    """The server over streamable HTTP; with a token, callers have to send it."""
+    app = mcp.streamable_http_app()
+    return SharedTokenAuth(app, auth_token) if auth_token else app

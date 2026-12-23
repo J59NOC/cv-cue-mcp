@@ -53,8 +53,22 @@ CVCUE_VERIFY_SSL=false     # only for self-signed certificates
 cv-cue-mcp --http --port 8000
 ```
 
-This serves `/mcp` with **your** credentials and **no authentication**. Keep it on `127.0.0.1`.
-To share a server, use the hosted mode (`--hosted`) instead.
+This serves `/mcp` with **your** credentials and, by default, **no authentication**. Keep it on
+`127.0.0.1`. To share a server publicly, use the hosted mode (`--hosted`) instead.
+
+### Behind an MCP gateway
+
+On a private network, where a gateway signs users in and decides which tools they may call, require
+a shared token:
+
+```bash
+MCP_AUTH_TOKEN=$(openssl rand -hex 32) cv-cue-mcp --http --host 10.0.0.5 --port 8000
+```
+
+Requests without `Authorization: Bearer <token>` get a 401. Have the gateway send that header, and
+let only the gateway reach the port: traffic isn't encrypted, and everyone with the token uses the
+same CV-CUE key. The server doesn't know who the gateway's user is, so leave writes off unless the
+gateway's own log is enough to tell who made a change.
 
 ## Running the hosted app locally
 

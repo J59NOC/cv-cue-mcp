@@ -46,6 +46,7 @@ class ServerConfig:
     transport: str = "stdio"        # "stdio" or "http"
     http_host: str = "127.0.0.1"
     http_port: int = 8000
+    http_auth_token: str = field(default="", repr=False)     # empty: HTTP mode has no authentication
     enable_writes: bool = False     # allow mutating API calls
     write_guard: bool = False       # preview each one first
     notes_path: str = "~/.cvcue-mcp/notes.json"
@@ -129,6 +130,14 @@ def _load_from_ini(path: Path | None = None) -> CvcueCredentials | None:
     return _build({f: section.get(f) for f in _FIELDS}, str(ini_path))
 
 
+def _http_auth_token() -> str:
+    """Set but blank is a mistake: it must not quietly turn authentication off."""
+    token = os.environ.get("MCP_AUTH_TOKEN")
+    if token is not None and not token.strip():
+        raise SystemExit("MCP_AUTH_TOKEN is set but empty. Give it a value, or remove it to turn authentication off.")
+    return (token or "").strip()
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -153,6 +162,7 @@ def load_config() -> ServerConfig:
         transport=os.environ.get("MCP_TRANSPORT", "stdio").lower(),
         http_host=os.environ.get("MCP_HTTP_HOST", "127.0.0.1"),
         http_port=int(os.environ.get("MCP_HTTP_PORT", "8000")),
+        http_auth_token=_http_auth_token(),
         enable_writes=truthy(os.environ.get("CVCUE_ENABLE_WRITES"), default=False),
         write_guard=truthy(os.environ.get("CVCUE_WRITE_GUARD"), default=False),
         notes_path=os.environ.get("CVCUE_NOTES_PATH") or ServerConfig.notes_path,

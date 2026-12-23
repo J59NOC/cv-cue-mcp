@@ -21,6 +21,8 @@ Clients that only talk to Claude need no changes. Scripts and saved prompts that
 
 Also new:
 
+- A local server in HTTP mode can require a shared token (`MCP_AUTH_TOKEN`), to run it
+  [behind an MCP gateway](/cv-cue-mcp/guides/local/#behind-an-mcp-gateway).
 - Every tool has a title and MCP annotations that say whether it reads, writes or destroys.
 - CV-CUE's explanation of an error comes back in `error.details`, with secrets masked.
 - A write whose response is too large to show is no longer reported as failed, and a write whose answer
